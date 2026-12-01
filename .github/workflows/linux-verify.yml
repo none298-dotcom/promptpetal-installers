@@ -121,6 +121,7 @@ jobs:
           sleep 50
           import -window root artifacts/checkout-linux.png
           wmctrl -l > artifacts/checkout-linux-windows.txt || true
+          cp "$PROMPTPETAL_HOME/checkout-preview.txt" artifacts/ || true
 
       - name: The petal's words landed in the editor
         run: |

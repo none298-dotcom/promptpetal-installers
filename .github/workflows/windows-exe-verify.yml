@@ -725,6 +725,11 @@ jobs:
           $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
           $bmp.Save("artifacts/checkout-windows.png")
           Get-Process | Where-Object { $_.MainWindowTitle } | Select-Object ProcessName, MainWindowTitle | Out-File artifacts/checkout-windows-titles.txt
+          Copy-Item "$home_\checkout-preview.txt" artifacts/ -EA SilentlyContinue
+          Get-ChildItem $home_ -Recurse -File | Select-Object -ExpandProperty FullName | Out-File artifacts/checkout-home-files.txt
+          if (Test-Path "$home_\last-error.txt") { Copy-Item "$home_\last-error.txt" artifacts/checkout-last-error.txt }
+          $wv = Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}' -EA SilentlyContinue
+          "WebView2 runtime version: $($wv.pv)" | Out-File artifacts/webview2-runtime.txt
           Stop-Process -Id $p.Id -Force -EA SilentlyContinue
 
       - name: Copy the installer into the artifact bundle
