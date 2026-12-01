@@ -748,6 +748,7 @@ jobs:
           $scenarios = [ordered]@{
             "loading"     = "wait"
             "not-loaded"  = "timeout"
+            "browser-front" = "timeout,reload,timeout"
             "browser"     = "timeout,reload,timeout"
             "thanks"      = "purchased"
             "ask-both"    = "purchased,close"
@@ -763,6 +764,7 @@ jobs:
             New-Item -ItemType Directory -Force $home_ | Out-Null
             $env:PROMPTPETAL_HOME = $home_
             $env:PROMPTPETAL_CHECKOUT_PAGES = $steps
+            if ($name -eq "browser-front") { $env:PROMPTPETAL_CHECKOUT_BROWSER_URL = "https://example.com/" } else { Remove-Item Env:PROMPTPETAL_CHECKOUT_BROWSER_URL -EA SilentlyContinue }
             $p = Start-Process -FilePath $exe -PassThru
             Start-Sleep -Seconds (20 + 12 * $count)
             $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
