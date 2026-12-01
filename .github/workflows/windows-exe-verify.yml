@@ -671,6 +671,32 @@ jobs:
             Out-File artifacts/application-log.txt
           Write-Host "event log collected"
 
+      # The crash path on a real Windows runner: crash the installed app on purpose,
+      # start it again, and check the crash marker was taken (which is when the crash
+      # event goes to the stats service). PP_TEST_CRASH only works with a scratch home.
+      - name: Crash on purpose and relaunch
+        if: always()
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          Get-Process | Where-Object { $_.Path -and $_.Path -like "*$env:APP_NAME*" } | Stop-Process -Force -EA SilentlyContinue
+          $exe = "${{ steps.launch.outputs.exe }}"
+          if (-not $exe) { Write-Host "no installed exe, skipping"; exit 0 }
+          $home_ = Join-Path $env:RUNNER_TEMP "pp-crash-home"
+          New-Item -ItemType Directory -Force $home_ | Out-Null
+          $env:PROMPTPETAL_HOME = $home_
+          $env:PP_TEST_CRASH = "1"
+          $p = Start-Process -FilePath $exe -PassThru
+          Start-Sleep -Seconds 20
+          Write-Host "crash run exited: $($p.HasExited)"
+          Get-ChildItem $home_ -Recurse -File | Select-Object -ExpandProperty FullName | Out-File artifacts/crash-home-after-crash.txt
+          Remove-Item Env:PP_TEST_CRASH
+          $q = Start-Process -FilePath $exe -PassThru
+          Start-Sleep -Seconds 30
+          Get-ChildItem $home_ -Recurse -File | Select-Object -ExpandProperty FullName | Out-File artifacts/crash-home-after-relaunch.txt
+          Write-Host "relaunch running: $(-not $q.HasExited)"
+          Stop-Process -Id $q.Id -Force -EA SilentlyContinue
+
       - name: Copy the installer into the artifact bundle
         if: always()
         continue-on-error: true
