@@ -43,6 +43,10 @@ on:
       wait_seconds:
         description: "How long to let the installed app run before judging it"
         default: "40"
+      promo:
+        description: "A 100 percent off promotion code for the test purchase."
+        required: false
+        default: ""
       checkout_url:
         description: "A real unpaid Stripe checkout page (made on a person's computer, since the site's bot check blocks runners). Empty skips the checkout picture."
         default: ""
@@ -801,6 +805,45 @@ jobs:
             Start-Sleep -Seconds 1
           }
           Stop-Process -Id $p.Id -Force -EA SilentlyContinue
+
+      # A real zero dollar purchase: the app starts the checkout and waits, the session goes up as an annotation, and it is paid from outside.
+      - name: Test purchase, start
+        if: always()
+        continue-on-error: true
+        shell: pwsh
+        env:
+          PETAL_TEST_KEY: ${{ secrets.PETAL_TEST_KEY }}
+        run: |
+          Get-Process | Where-Object { $_.Path -and $_.Path -like "*$env:APP_NAME*" } | Stop-Process -Force -EA SilentlyContinue
+          $exe = "${{ steps.launch.outputs.exe }}"
+          if (-not $exe) { Write-Host "no installed exe, skipping"; exit 0 }
+          $home_ = Join-Path $env:RUNNER_TEMP "pp-buy"
+          New-Item -ItemType Directory -Force $home_ | Out-Null
+          $env:PROMPTPETAL_HOME = $home_
+          $env:PROMPTPETAL_BUY = "yearly"
+          $env:PROMPTPETAL_TEST_KEY = $env:PETAL_TEST_KEY
+          $env:PROMPTPETAL_PROMO = "${{ inputs.promo }}"
+          Start-Process -FilePath $exe | Out-Null
+          foreach ($i in 1..40) { if (Test-Path "$home_\checkout-url.txt") { break }; Start-Sleep -Seconds 3 }
+          if (Test-Path "$home_\checkout-url.txt") { $u = (Get-Content "$home_\checkout-url.txt" -Raw).Trim(); echo "::notice title=PPURL::$u" } else { echo "::error::no checkout url" }
+
+      - name: Test purchase, wait for the unlock
+        if: always()
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $home_ = Join-Path $env:RUNNER_TEMP "pp-buy"
+          foreach ($i in 1..120) { if (Test-Path "$home_\unlocked.txt") { break }; Start-Sleep -Seconds 3 }
+          Start-Sleep -Seconds 5
+          $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
+          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          $g = [System.Drawing.Graphics]::FromImage($bmp)
+          $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          $bmp.Save("artifacts/buy-windows.png")
+          if (Test-Path "$home_\unlocked.txt") { Copy-Item "$home_\unlocked.txt" artifacts/buy-windows-unlocked.txt; Get-Content "$home_\unlocked.txt" } else { echo "::error::not unlocked in time" }
+          Get-ChildItem $home_ -File | Select-Object -ExpandProperty Name | Out-File artifacts/buy-windows-files.txt
+          Get-Process | Where-Object { $_.Path -and $_.Path -like "*$env:APP_NAME*" } | Stop-Process -Force -EA SilentlyContinue
 
       - name: Copy the installer into the artifact bundle
         if: always()

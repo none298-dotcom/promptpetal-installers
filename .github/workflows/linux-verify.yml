@@ -8,6 +8,10 @@ name: Build and verify Linux
 on:
   workflow_dispatch:
     inputs:
+      promo:
+        description: "A 100 percent off promotion code for the test purchase."
+        required: false
+        default: ""
       checkout_url:
         description: "A real unpaid Stripe checkout page (made on a person's computer, since the site's bot check blocks runners). Empty skips the checkout picture."
         default: ""
@@ -189,6 +193,33 @@ jobs:
           prompt-petal > artifacts/alert-app.log 2>&1 &
           sleep 14
           for i in 1 2 3 4 5 6 7 8; do import -window root artifacts/alert-linux-$i.png; sleep 1; done
+          pkill -x prompt-petal || true
+
+      - name: Test purchase, start
+        continue-on-error: true
+        env:
+          DISPLAY: ":98"
+          PETAL_TEST_KEY: ${{ secrets.PETAL_TEST_KEY }}
+        run: |
+          pkill -x prompt-petal || true
+          sleep 3
+          export PROMPTPETAL_HOME="$(mktemp -d)"; echo "$PROMPTPETAL_HOME" > /tmp/buyhome
+          export PROMPTPETAL_BUY=yearly PROMPTPETAL_TEST_KEY="$PETAL_TEST_KEY" PROMPTPETAL_PROMO='${{ inputs.promo }}'
+          nohup prompt-petal > artifacts/buy-app.log 2>&1 &
+          for i in $(seq 1 40); do [ -f "$PROMPTPETAL_HOME/checkout-url.txt" ] && break; sleep 3; done
+          if [ -f "$PROMPTPETAL_HOME/checkout-url.txt" ]; then echo "::notice title=PPURL::$(cat $PROMPTPETAL_HOME/checkout-url.txt)"; else echo "::error::no checkout url"; fi
+
+      - name: Test purchase, wait for the unlock
+        continue-on-error: true
+        env:
+          DISPLAY: ":98"
+        run: |
+          H=$(cat /tmp/buyhome)
+          for i in $(seq 1 120); do [ -f "$H/unlocked.txt" ] && break; sleep 3; done
+          sleep 5
+          import -window root artifacts/buy-linux.png
+          if [ -f "$H/unlocked.txt" ]; then cp "$H/unlocked.txt" artifacts/buy-linux-unlocked.txt; cat "$H/unlocked.txt"; else echo "::error::not unlocked in time"; fi
+          ls "$H" > artifacts/buy-linux-files.txt
           pkill -x prompt-petal || true
 
       - name: The petal's words landed in the editor
