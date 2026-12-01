@@ -697,6 +697,32 @@ jobs:
           Write-Host "relaunch running: $(-not $q.HasExited)"
           Stop-Process -Id $q.Id -Force -EA SilentlyContinue
 
+      # The checkout window on a real Windows screen: Stripe's page, in the window the app opens for it.
+      # The page is a real unpaid checkout session (it expires on its own). No payment is made.
+      - name: Checkout window on a real screen
+        if: always()
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          Get-Process | Where-Object { $_.Path -and $_.Path -like "*$env:APP_NAME*" } | Stop-Process -Force -EA SilentlyContinue
+          $exe = "${{ steps.launch.outputs.exe }}"
+          if (-not $exe) { Write-Host "no installed exe, skipping"; exit 0 }
+          $reply = Invoke-RestMethod -Method Post -Uri "https://promptpetal.com/api/billing/checkout" -ContentType "application/json" -Body '{"plan":"monthly","lang":"en"}'
+          $home_ = Join-Path $env:RUNNER_TEMP "pp-checkout-home"
+          New-Item -ItemType Directory -Force $home_ | Out-Null
+          $env:PROMPTPETAL_HOME = $home_
+          $env:PROMPTPETAL_CHECKOUT_PREVIEW = $reply.url
+          $p = Start-Process -FilePath $exe -PassThru
+          Start-Sleep -Seconds 50
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
+          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          $g = [System.Drawing.Graphics]::FromImage($bmp)
+          $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          $bmp.Save("artifacts/checkout-windows.png")
+          Get-Process | Where-Object { $_.MainWindowTitle } | Select-Object ProcessName, MainWindowTitle | Out-File artifacts/checkout-windows-titles.txt
+          Stop-Process -Id $p.Id -Force -EA SilentlyContinue
+
       - name: Copy the installer into the artifact bundle
         if: always()
         continue-on-error: true

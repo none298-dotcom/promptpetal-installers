@@ -98,6 +98,26 @@ jobs:
           cp /tmp/note.txt artifacts/note.txt
           echo "---- note.txt ----"; cat /tmp/note.txt
 
+      # The checkout window on a real Linux screen (a virtual display): Stripe's page in the window the app opens.
+      # A real unpaid checkout session, expiring on its own. No payment is made.
+      - name: Checkout window on a real screen
+        continue-on-error: true
+        env:
+          DISPLAY: ":98"
+        run: |
+          pkill -f prompt-petal || true
+          Xvfb :98 -screen 0 1600x1000x24 &
+          sleep 2
+          openbox &
+          sleep 2
+          URL=$(curl -s -m 25 -X POST https://promptpetal.com/api/billing/checkout -H 'content-type: application/json' -d '{"plan":"monthly","lang":"en"}' | python3 -c 'import sys,json;print(json.load(sys.stdin)["url"])')
+          export PROMPTPETAL_HOME="$(mktemp -d)"
+          export PROMPTPETAL_CHECKOUT_PREVIEW="$URL"
+          prompt-petal > artifacts/checkout-app.log 2>&1 &
+          sleep 50
+          import -window root artifacts/checkout-linux.png
+          wmctrl -l > artifacts/checkout-linux-windows.txt || true
+
       - name: The petal's words landed in the editor
         run: |
           if grep -q "Research the following" /tmp/note.txt; then
