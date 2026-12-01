@@ -173,6 +173,20 @@ jobs:
           run_scenario ask-attach "needsAttach,purchased,close"
           run_scenario review "purchased,review"
 
+      - name: Usage alert on a real screen
+        continue-on-error: true
+        env:
+          DISPLAY: ":98"
+        run: |
+          pkill -x prompt-petal || true
+          sleep 3
+          export PROMPTPETAL_HOME="$(mktemp -d)"
+          export PROMPTPETAL_ALERT_TEST=1
+          prompt-petal > artifacts/alert-app.log 2>&1 &
+          sleep 30
+          import -window root artifacts/alert-linux.png
+          pkill -x prompt-petal || true
+
       - name: The petal's words landed in the editor
         run: |
           if grep -q "Research the following" /tmp/note.txt; then

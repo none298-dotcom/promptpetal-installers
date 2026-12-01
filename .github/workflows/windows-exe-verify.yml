@@ -776,6 +776,29 @@ jobs:
             Start-Sleep -Seconds 3
           }
 
+      # The usage alert on a real Windows screen: the app fires its sample alert from the tray and the screen is photographed.
+      - name: Usage alert on a real screen
+        if: always()
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          Get-Process | Where-Object { $_.Path -and $_.Path -like "*$env:APP_NAME*" } | Stop-Process -Force -EA SilentlyContinue
+          $exe = "${{ steps.launch.outputs.exe }}"
+          if (-not $exe) { Write-Host "no installed exe, skipping"; exit 0 }
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $home_ = Join-Path $env:RUNNER_TEMP "pp-alert"
+          New-Item -ItemType Directory -Force $home_ | Out-Null
+          $env:PROMPTPETAL_HOME = $home_
+          $env:PROMPTPETAL_ALERT_TEST = "1"
+          $p = Start-Process -FilePath $exe -PassThru
+          Start-Sleep -Seconds 30
+          $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
+          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          $g = [System.Drawing.Graphics]::FromImage($bmp)
+          $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          $bmp.Save("artifacts/alert-windows.png")
+          Stop-Process -Id $p.Id -Force -EA SilentlyContinue
+
       - name: Copy the installer into the artifact bundle
         if: always()
         continue-on-error: true
