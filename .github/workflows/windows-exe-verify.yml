@@ -791,12 +791,15 @@ jobs:
           $env:PROMPTPETAL_HOME = $home_
           $env:PROMPTPETAL_ALERT_TEST = "1"
           $p = Start-Process -FilePath $exe -PassThru
-          Start-Sleep -Seconds 30
+          Start-Sleep -Seconds 8
           $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
-          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
-          $g = [System.Drawing.Graphics]::FromImage($bmp)
-          $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
-          $bmp.Save("artifacts/alert-windows.png")
+          foreach ($i in 1..8) {
+            $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+            $bmp.Save("artifacts/alert-windows-$i.png")
+            Start-Sleep -Seconds 1
+          }
           Stop-Process -Id $p.Id -Force -EA SilentlyContinue
 
       - name: Copy the installer into the artifact bundle
