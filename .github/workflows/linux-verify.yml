@@ -105,7 +105,7 @@ jobs:
         env:
           DISPLAY: ":98"
         run: |
-          pkill -f prompt-petal || true
+          pkill -x prompt-petal || true
           Xvfb :98 -screen 0 1600x1000x24 &
           sleep 2
           openbox &
