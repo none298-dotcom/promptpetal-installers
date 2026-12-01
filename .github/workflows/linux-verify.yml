@@ -140,8 +140,8 @@ jobs:
           sleep 50
           import -window root artifacts/checkout-linux-locale.png
 
-      # The checkout pages after the payment, on a real Linux screen: the app steps through them by itself and the screen
-      # is photographed at each. No payment is made.
+      # Every checkout page after the payment, on a real Linux screen: the app steps through each scenario by itself
+      # and the screen is photographed at the end of each. No payment is made.
       - name: Checkout pages on a real screen
         continue-on-error: true
         env:
@@ -149,15 +149,25 @@ jobs:
         run: |
           pkill -x prompt-petal || true
           sleep 3
-          export PROMPTPETAL_HOME="$(mktemp -d)"
-          export PROMPTPETAL_CHECKOUT_PAGES="timeout,purchased,close,back,email,close"
-          prompt-petal > artifacts/checkout-pages-app.log 2>&1 &
-          sleep 25
-          for n in 1 2 3 4 5 6 7; do
-            import -window root artifacts/checkout-pages-linux-$n.png
-            sleep 12
-          done
-          pkill -x prompt-petal || true
+          run_scenario() {
+            name="$1"; steps="$2"
+            count=$(echo "$steps" | tr ',' '\n' | wc -l)
+            export PROMPTPETAL_HOME="$(mktemp -d)"
+            export PROMPTPETAL_CHECKOUT_PAGES="$steps"
+            prompt-petal > "artifacts/page-$name.log" 2>&1 &
+            sleep $((20 + 12 * count))
+            import -window root "artifacts/page-linux-$name.png"
+            pkill -x prompt-petal || true
+            sleep 3
+          }
+          run_scenario not-loaded "timeout"
+          run_scenario browser "timeout,reload,timeout"
+          run_scenario thanks "purchased"
+          run_scenario ask-both "purchased,close"
+          run_scenario ask-review "purchased,email,close"
+          run_scenario ask-email "purchased,reviewSent,close"
+          run_scenario ask-attach "needsAttach,purchased,close"
+          run_scenario review "purchased,review"
 
       - name: The petal's words landed in the editor
         run: |
