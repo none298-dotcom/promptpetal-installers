@@ -162,7 +162,7 @@ jobs:
           }
           run_scenario loading "wait"
           run_scenario not-loaded "timeout"
-          export PROMPTPETAL_CHECKOUT_BROWSER_URL="https://example.com/"
+          export PROMPTPETAL_CHECKOUT_BROWSER_URL="https://localhost:9/"
           run_scenario browser-front "timeout,reload,timeout"
           unset PROMPTPETAL_CHECKOUT_BROWSER_URL
           run_scenario browser "timeout,reload,timeout"
