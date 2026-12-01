@@ -160,6 +160,7 @@ jobs:
             pkill -x prompt-petal || true
             sleep 3
           }
+          run_scenario loading "wait"
           run_scenario not-loaded "timeout"
           run_scenario browser "timeout,reload,timeout"
           run_scenario thanks "purchased"

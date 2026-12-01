@@ -746,6 +746,7 @@ jobs:
           if (-not $exe) { Write-Host "no installed exe, skipping"; exit 0 }
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
           $scenarios = [ordered]@{
+            "loading"     = "wait"
             "not-loaded"  = "timeout"
             "browser"     = "timeout,reload,timeout"
             "thanks"      = "purchased"
