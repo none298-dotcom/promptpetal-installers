@@ -140,6 +140,25 @@ jobs:
           sleep 50
           import -window root artifacts/checkout-linux-locale.png
 
+      # The checkout pages after the payment, on a real Linux screen: the app steps through them by itself and the screen
+      # is photographed at each. No payment is made.
+      - name: Checkout pages on a real screen
+        continue-on-error: true
+        env:
+          DISPLAY: ":98"
+        run: |
+          pkill -x prompt-petal || true
+          sleep 3
+          export PROMPTPETAL_HOME="$(mktemp -d)"
+          export PROMPTPETAL_CHECKOUT_PAGES="timeout,purchased,close,back,email,close"
+          prompt-petal > artifacts/checkout-pages-app.log 2>&1 &
+          sleep 25
+          for n in 1 2 3 4 5 6 7; do
+            import -window root artifacts/checkout-pages-linux-$n.png
+            sleep 12
+          done
+          pkill -x prompt-petal || true
+
       - name: The petal's words landed in the editor
         run: |
           if grep -q "Research the following" /tmp/note.txt; then

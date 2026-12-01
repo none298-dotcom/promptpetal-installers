@@ -733,6 +733,34 @@ jobs:
           "WebView2 runtime version: $($wv.pv)" | Out-File artifacts/webview2-runtime.txt
           Stop-Process -Id $p.Id -Force -EA SilentlyContinue
 
+      # The checkout pages after the payment, on a real Windows screen: the app steps through them by itself
+      # (PROMPTPETAL_CHECKOUT_PAGES) and the screen is photographed at each. No payment is made.
+      - name: Checkout pages on a real screen
+        if: always()
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          Get-Process | Where-Object { $_.Path -and $_.Path -like "*$env:APP_NAME*" } | Stop-Process -Force -EA SilentlyContinue
+          Stop-Process -Name notepad -Force -EA SilentlyContinue
+          $exe = "${{ steps.launch.outputs.exe }}"
+          if (-not $exe) { Write-Host "no installed exe, skipping"; exit 0 }
+          $home_ = Join-Path $env:RUNNER_TEMP "pp-pages-home"
+          New-Item -ItemType Directory -Force $home_ | Out-Null
+          $env:PROMPTPETAL_HOME = $home_
+          $env:PROMPTPETAL_CHECKOUT_PAGES = "timeout,purchased,close,back,email,close"
+          $p = Start-Process -FilePath $exe -PassThru
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          Start-Sleep -Seconds 25
+          foreach ($n in 1..7) {
+            $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
+            $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+            $bmp.Save("artifacts/checkout-pages-windows-$n.png")
+            Start-Sleep -Seconds 12
+          }
+          Stop-Process -Id $p.Id -Force -EA SilentlyContinue
+
       - name: Copy the installer into the artifact bundle
         if: always()
         continue-on-error: true
