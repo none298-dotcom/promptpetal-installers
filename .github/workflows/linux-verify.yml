@@ -182,9 +182,10 @@ jobs:
           sleep 3
           export PROMPTPETAL_HOME="$(mktemp -d)"
           export PROMPTPETAL_ALERT_TEST=1
-          sudo apt-get install -y dunst >/dev/null 2>&1 || true
+          sudo apt-get install -y dunst stalonetray libnotify-bin >/dev/null 2>&1 || true
           (dunst >/dev/null 2>&1 &)
-          sleep 2
+          (stalonetray --geometry 5x1-0+0 >/dev/null 2>&1 &)
+          sleep 3
           prompt-petal > artifacts/alert-app.log 2>&1 &
           sleep 14
           for i in 1 2 3 4 5 6 7 8; do import -window root artifacts/alert-linux-$i.png; sleep 1; done
