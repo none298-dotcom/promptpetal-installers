@@ -132,6 +132,13 @@ jobs:
           import -window root artifacts/checkout-linux.png
           wmctrl -l > artifacts/checkout-linux-windows.txt || true
           cp "$PROMPTPETAL_HOME/checkout-preview.txt" artifacts/ || true
+          # The same window again with an English locale set, to see whether the page needs one.
+          pkill -x prompt-petal || true
+          sleep 3
+          export PROMPTPETAL_HOME="$(mktemp -d)"
+          LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 LANGUAGE=en_US prompt-petal > artifacts/checkout-app-locale.log 2>&1 &
+          sleep 50
+          import -window root artifacts/checkout-linux-locale.png
 
       - name: The petal's words landed in the editor
         run: |
