@@ -103,6 +103,20 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -y -q xvfb openbox xdotool mousepad imagemagick dbus-x11 x11-utils wmctrl
           packaging/linux/ci/insert-check.sh "prompt-petal" artifacts ${{ inputs.break_mode }}
+      - name: Does the snap have the web engine (webkit2gtk)?
+        if: always()
+        continue-on-error: true
+        run: |
+          mkdir -p artifacts
+          {
+            echo "== inside the snap's own files"
+            sudo find /snap/prompt-petal -name 'libwebkit2gtk*' 2>/dev/null | head
+            echo "== in the gnome runtime snap the extension mounts"
+            sudo find /snap -maxdepth 6 -name 'libwebkit2gtk*' 2>/dev/null | head
+            echo "== as the snap sees it"
+            snap run --shell prompt-petal -c 'ldconfig -p 2>/dev/null | grep -i webkit2gtk; ls /usr/lib/x86_64-linux-gnu | grep -i webkit | head' 2>&1 | head -20
+          } | tee artifacts/snap-webkit.txt
+
       - name: Release to the Snap Store
         if: ${{ inputs.publish_snap && inputs.break_mode == 'none' }}
         uses: snapcore/action-publish@v1
