@@ -43,6 +43,9 @@ on:
       wait_seconds:
         description: "How long to let the installed app run before judging it"
         default: "40"
+      checkout_url:
+        description: "A real unpaid Stripe checkout page (made on a person's computer, since the site's bot check blocks runners). Empty skips the checkout picture."
+        default: ""
       source_ref:
         description: "Branch, tag or sha of the private source to build"
         default: main
@@ -707,11 +710,12 @@ jobs:
           Get-Process | Where-Object { $_.Path -and $_.Path -like "*$env:APP_NAME*" } | Stop-Process -Force -EA SilentlyContinue
           $exe = "${{ steps.launch.outputs.exe }}"
           if (-not $exe) { Write-Host "no installed exe, skipping"; exit 0 }
-          $reply = Invoke-RestMethod -Method Post -Uri "https://promptpetal.com/api/billing/checkout" -ContentType "application/json" -Body '{"plan":"monthly","lang":"en"}'
+          $url = '${{ inputs.checkout_url }}'
+          if (-not $url) { Write-Host "no checkout_url given, skipping"; exit 0 }
           $home_ = Join-Path $env:RUNNER_TEMP "pp-checkout-home"
           New-Item -ItemType Directory -Force $home_ | Out-Null
           $env:PROMPTPETAL_HOME = $home_
-          $env:PROMPTPETAL_CHECKOUT_PREVIEW = $reply.url
+          $env:PROMPTPETAL_CHECKOUT_PREVIEW = $url
           $p = Start-Process -FilePath $exe -PassThru
           Start-Sleep -Seconds 50
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing

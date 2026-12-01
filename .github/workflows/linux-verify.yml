@@ -8,6 +8,9 @@ name: Build and verify Linux
 on:
   workflow_dispatch:
     inputs:
+      checkout_url:
+        description: "A real unpaid Stripe checkout page (made on a person's computer, since the site's bot check blocks runners). Empty skips the checkout picture."
+        default: ""
       source_ref:
         description: "Branch, tag or sha of the private source to build"
         default: main
@@ -110,7 +113,8 @@ jobs:
           sleep 2
           openbox &
           sleep 2
-          URL=$(curl -s -m 25 -X POST https://promptpetal.com/api/billing/checkout -H 'content-type: application/json' -d '{"plan":"monthly","lang":"en"}' | python3 -c 'import sys,json;print(json.load(sys.stdin)["url"])')
+          URL='${{ inputs.checkout_url }}'
+          if [ -z "$URL" ]; then echo "no checkout_url given, skipping"; exit 0; fi
           export PROMPTPETAL_HOME="$(mktemp -d)"
           export PROMPTPETAL_CHECKOUT_PREVIEW="$URL"
           prompt-petal > artifacts/checkout-app.log 2>&1 &
