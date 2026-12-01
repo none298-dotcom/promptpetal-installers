@@ -708,6 +708,7 @@ jobs:
         shell: pwsh
         run: |
           Get-Process | Where-Object { $_.Path -and $_.Path -like "*$env:APP_NAME*" } | Stop-Process -Force -EA SilentlyContinue
+          Stop-Process -Name notepad -Force -EA SilentlyContinue
           $exe = "${{ steps.launch.outputs.exe }}"
           if (-not $exe) { Write-Host "no installed exe, skipping"; exit 0 }
           $url = '${{ inputs.checkout_url }}'

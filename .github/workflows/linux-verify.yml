@@ -101,6 +101,16 @@ jobs:
           cp /tmp/note.txt artifacts/note.txt
           echo "---- note.txt ----"; cat /tmp/note.txt
 
+      # A control: the same page in plain Chrome on this runner. If Chrome shows the form and the app's window does not,
+      # the app's web view is the problem; if Chrome shows an error too, this runner's network is.
+      - name: Control, the checkout page in Chrome
+        continue-on-error: true
+        run: |
+          URL='${{ inputs.checkout_url }}'
+          if [ -z "$URL" ]; then echo "no checkout_url given, skipping"; exit 0; fi
+          mkdir -p artifacts
+          google-chrome --headless=new --no-sandbox --disable-gpu --window-size=520,900 --virtual-time-budget=20000 --screenshot=artifacts/control-chrome.png "$URL" || true
+
       # The checkout window on a real Linux screen (a virtual display): Stripe's page in the window the app opens.
       # A real unpaid checkout session, expiring on its own. No payment is made.
       - name: Checkout window on a real screen
