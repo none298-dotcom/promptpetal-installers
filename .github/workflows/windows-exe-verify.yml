@@ -64,6 +64,7 @@ on:
 permissions:
   contents: read
   id-token: write     # OIDC for Azure Trusted Signing. No stored credential exists.
+  issues: write       # the test purchase posts its checkout link to issue 1
 
 jobs:
   build-and-verify:
@@ -825,7 +826,7 @@ jobs:
           $env:PROMPTPETAL_PROMO = "${{ inputs.promo }}"
           Start-Process -FilePath $exe | Out-Null
           foreach ($i in 1..40) { if (Test-Path "$home_\checkout-url.txt") { break }; Start-Sleep -Seconds 3 }
-          if (Test-Path "$home_\checkout-url.txt") { $u = (Get-Content "$home_\checkout-url.txt" -Raw).Trim(); echo "::notice title=PPURL::$u" } else { echo "::error::no checkout url" }
+          if (Test-Path "$home_\checkout-url.txt") { $u = (Get-Content "$home_\checkout-url.txt" -Raw).Trim(); echo "::notice title=PPURL::$u"; $env:GH_TOKEN="${{ github.token }}"; gh issue comment 1 --repo ${{ github.repository }} --body "WINDOWS $u" } else { echo "::error::no checkout url" }
 
       - name: Test purchase, wait for the unlock
         if: always()
