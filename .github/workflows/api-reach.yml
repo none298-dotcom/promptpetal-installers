@@ -1,0 +1,13 @@
+name: API reach check
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  reach:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          for p in /api/billing/prices / ; do
+            code=$(curl -s -o /tmp/o -w '%{http_code}' -A 'Java-http-client/17' "https://promptpetal.com$p")
+            echo "$p -> $code $(head -c 60 /tmp/o | tr '\n' ' ')"
+          done
