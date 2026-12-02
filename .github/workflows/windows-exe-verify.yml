@@ -843,6 +843,7 @@ jobs:
           $bmp.Save("artifacts/buy-windows.png")
           if (Test-Path "$home_\unlocked.txt") { Copy-Item "$home_\unlocked.txt" artifacts/buy-windows-unlocked.txt; Get-Content "$home_\unlocked.txt" } else { echo "::error::not unlocked in time" }
           if (Test-Path "$home_\buy-status.txt") { Copy-Item "$home_\buy-status.txt" artifacts/buy-windows-status.txt }
+          if (Test-Path "$home_\buy-reply.txt") { Copy-Item "$home_\buy-reply.txt" artifacts/buy-windows-reply.txt }
           Get-ChildItem $home_ -File | Select-Object -ExpandProperty Name | Out-File artifacts/buy-windows-files.txt
           Get-Process | Where-Object { $_.Path -and $_.Path -like "*$env:APP_NAME*" } | Stop-Process -Force -EA SilentlyContinue
 

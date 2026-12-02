@@ -219,7 +219,7 @@ jobs:
           sleep 5
           import -window root artifacts/buy-linux.png
           if [ -f "$H/unlocked.txt" ]; then cp "$H/unlocked.txt" artifacts/buy-linux-unlocked.txt; cat "$H/unlocked.txt"; else echo "::error::not unlocked in time"; fi
-          cp "$H/buy-status.txt" artifacts/buy-linux-status.txt 2>/dev/null || true
+          cp "$H/buy-status.txt" artifacts/buy-linux-status.txt 2>/dev/null || true; cp "$H/buy-reply.txt" artifacts/buy-linux-reply.txt 2>/dev/null || true
           ls "$H" > artifacts/buy-linux-files.txt
           pkill -x prompt-petal || true
 
