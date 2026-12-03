@@ -43,6 +43,14 @@ on:
       wait_seconds:
         description: "How long to let the installed app run before judging it"
         default: "40"
+      run_live_purchase_test:
+        description: "Run a separately authorized live purchase test. Off for Store release verification."
+        type: boolean
+        default: false
+      post_test_checkout_link:
+        description: "Post the live test checkout URL publicly only if separately authorized."
+        type: boolean
+        default: false
       promo:
         description: "A 100 percent off promotion code for the test purchase."
         required: false
@@ -809,7 +817,7 @@ jobs:
 
       # A real zero dollar purchase: the app starts the checkout and waits, the session goes up as an annotation, and it is paid from outside.
       - name: Test purchase, start
-        if: always()
+        if: ${{ always() && inputs.run_live_purchase_test }}
         continue-on-error: true
         shell: pwsh
         env:
@@ -826,10 +834,19 @@ jobs:
           $env:PROMPTPETAL_PROMO = "${{ inputs.promo }}"
           Start-Process -FilePath $exe | Out-Null
           foreach ($i in 1..40) { if (Test-Path "$home_\checkout-url.txt") { break }; Start-Sleep -Seconds 3 }
-          if (Test-Path "$home_\checkout-url.txt") { $u = (Get-Content "$home_\checkout-url.txt" -Raw).Trim(); echo "::notice title=PPURL::$u"; $env:GH_TOKEN="${{ github.token }}"; gh issue comment 1 --repo ${{ github.repository }} --body "WINDOWS $u" } else { echo "::error::no checkout url" }
+          if (-not (Test-Path "$home_\checkout-url.txt")) {
+            echo "::error::no checkout url"
+          } elseif ("${{ inputs.post_test_checkout_link }}" -eq "true") {
+            $u = (Get-Content "$home_\checkout-url.txt" -Raw).Trim()
+            echo "::notice title=PPURL::$u"
+            $env:GH_TOKEN = "${{ github.token }}"
+            gh issue comment 1 --repo ${{ github.repository }} --body "WINDOWS $u"
+          } else {
+            Write-Host "Live checkout URL was created; public posting is disabled."
+          }
 
       - name: Test purchase, wait for the unlock
-        if: always()
+        if: ${{ always() && inputs.run_live_purchase_test }}
         continue-on-error: true
         shell: pwsh
         run: |
