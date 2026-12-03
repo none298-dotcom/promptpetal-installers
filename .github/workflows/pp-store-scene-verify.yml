@@ -1,0 +1,84 @@
+name: Prompt Petal native scene coverage
+on:
+  push:
+    branches:
+      - pp-store-scene-verification-47196145171
+permissions:
+  actions: read
+  contents: read
+jobs:
+  capture:
+    runs-on: windows-2022
+    timeout-minutes: 35
+    steps:
+      - name: Download immutable certified Windows artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: windows-verification-microsoft-0efc2d63805ad93ac52487bc20de9ba9c765429d
+          run-id: 47196145171
+          github-token: ${{ github.token }}
+          path: candidate
+      - name: Check exact bytes and Microsoft Store signer, install, and capture only app surfaces
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $matches = @(Get-ChildItem candidate -File -Recurse -Filter 'Prompt Petal-1.5.0.exe')
+          if ($matches.Count -ne 1) { throw 'Expected exactly one certified Store installer' }
+          $installer = $matches[0].FullName
+          $sha = (Get-FileHash $installer -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($sha -ne '8257b0e93fb3b83172e8b7028351b9f3e05ffe7780c9810a86535ae255eb737b') { throw 'Installer SHA256 mismatch' }
+          $signature = Get-AuthenticodeSignature $installer
+          if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'Little Bird Trading LLC') { throw 'Store installer signature mismatch' }
+          $exit = (Start-Process -FilePath $installer -ArgumentList '/quiet' -Wait -PassThru).ExitCode
+          if ($exit -ne 0) { throw "Unexpected silent installer exit: $exit" }
+          $apps = @("$env:LOCALAPPDATA\Prompt Petal", "$env:ProgramFiles\Prompt Petal", "${env:ProgramFiles(x86)}\Prompt Petal") |
+            Where-Object { Test-Path $_ } |
+            ForEach-Object { Get-ChildItem -LiteralPath $_ -Filter 'Prompt Petal.exe' -File -Recurse }
+          if ($apps.Count -ne 1) { throw 'Expected exactly one installed app binary' }
+          $app = $apps[0].FullName
+          $appRoot = Split-Path $app -Parent
+          $output = (New-Item -Path store-captures -ItemType Directory).FullName
+          $exes = @(Get-ChildItem $appRoot -File -Recurse -Filter '*.exe')
+          $firewall = @()
+          foreach ($exe in $exes) {
+            $firewall += New-NetFirewallRule -DisplayName ('PP scratch capture deny ' + $exe.Name) -Direction Outbound -Action Block -Program $exe.FullName -Profile Any
+          }
+          if (!$firewall -or @($firewall | Where-Object Enabled -ne 'True').Count) { throw 'Egress deny rule not active' }
+          $locales = 'en de ar'.Split(' ')
+          $safe = @( 'windows-ring-group-open','windows-ring-clipboard-opener','windows-clipboard-filled','windows-usage-pro','windows-apps-pro','windows-editor-app','windows-editor-link')
+          try {
+            foreach ($lang in $locales) {
+              $homeFolder = New-Item -Path "$env:RUNNER_TEMP\pp-store-fixtures\$lang" -ItemType Directory -Force
+              $raw = New-Item -Path "$env:RUNNER_TEMP\pp-store-raw\$lang" -ItemType Directory -Force
+              $dest = New-Item -Path "$output\$lang" -ItemType Directory -Force
+              $env:PROMPTPETAL_HOME = $homeFolder.FullName
+              Set-Content "$($homeFolder.FullName)\settings.json" ('{"language":"' + $lang + '"}') -Encoding utf8NoBOM
+              $snapArgs = "snapshot `"$($raw.FullName)`""
+              $proc = Start-Process -FilePath $app -ArgumentList $snapArgs -PassThru -RedirectStandardError "$env:RUNNER_TEMP\pp-error-$lang.txt"
+              if (!$proc.WaitForExit(300000)) { Stop-Process -Id $proc.Id -Force; throw "Timeout in scratch rendering: $lang" }
+              if ($proc.ExitCode -ne 0) { throw "Installed capture failure: $lang ($($proc.ExitCode))" }
+              foreach ($scene in $safe) {
+                $imagePath = Join-Path $raw "$scene.png"
+                if (!(Test-Path -LiteralPath $imagePath -PathType Leaf)) { throw "Missing capture: $lang/$scene" }
+                Copy-Item -LiteralPath $imagePath -Destination $dest
+              }
+            }
+            @(
+              "certifiedWorkflowRun=47196145171", "certifiedArtifact=15772896239", "installerSHA256=$sha",
+              "sourceSHA=0efc2d63805ad93ac52487bc20de9ba9c765429d",
+              "installedLauncherSHA256=$((Get-FileHash $app -Algorithm SHA256).Hash)",
+              "captureType=real shipped Windows Compose fixtures, not live Windows desktop photos",
+              "privacy=isolated temporary app homes; installed binaries prevented from network egress; offer/paywall left out"
+            ) | Out-File "$output\provenance.txt"
+            Get-ChildItem $output -Recurse -File -Filter '*.png' | ForEach-Object {
+              [PSCustomObject]@{ Path=$_.FullName.Substring($output.Length+1); SHA256=(Get-FileHash $_.FullName -Algorithm SHA256).Hash }
+            } | Export-Csv -NoTypeInformation "$output\sha256.csv"
+          } finally {
+            $firewall | Remove-NetFirewallRule
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-store-1.5.0-targeted-scene-evidence
+          path: store-captures
+          if-no-files-found: error
+          retention-days: 5
