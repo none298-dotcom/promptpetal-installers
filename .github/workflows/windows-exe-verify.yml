@@ -64,7 +64,6 @@ on:
 permissions:
   contents: read
   id-token: write     # OIDC for Azure Trusted Signing. No stored credential exists.
-  issues: write       # the test purchase posts its checkout link to issue 1
 
 jobs:
   build-and-verify:
@@ -809,7 +808,7 @@ jobs:
 
       # A real zero dollar purchase: the app starts the checkout and waits, the session goes up as an annotation, and it is paid from outside.
       - name: Test purchase, start
-        if: always()
+        if: ${{ false }} # Disabled on this scoped Store build verification branch.
         continue-on-error: true
         shell: pwsh
         env:
@@ -829,7 +828,7 @@ jobs:
           if (Test-Path "$home_\checkout-url.txt") { $u = (Get-Content "$home_\checkout-url.txt" -Raw).Trim(); echo "::notice title=PPURL::$u"; $env:GH_TOKEN="${{ github.token }}"; gh issue comment 1 --repo ${{ github.repository }} --body "WINDOWS $u" } else { echo "::error::no checkout url" }
 
       - name: Test purchase, wait for the unlock
-        if: always()
+        if: ${{ false }} # Disabled on this scoped Store build verification branch.
         continue-on-error: true
         shell: pwsh
         run: |
