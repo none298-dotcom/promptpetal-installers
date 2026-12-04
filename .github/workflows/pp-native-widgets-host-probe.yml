@@ -1,0 +1,25 @@
+name: Prompt Petal native Windows 11 Widgets host eligibility
+on:
+  push:
+    branches:
+      - pp-native-widgets-host-probe
+permissions:
+  contents: read
+jobs:
+  client-host:
+    runs-on: windows-11-arm
+    timeout-minutes: 5
+    steps:
+      - name: Verify genuine client Widgets board tooling, no login or network
+        shell: pwsh
+        run: |
+          $os = Get-CimInstance Win32_OperatingSystem
+          $os | Select-Object Caption,Version,BuildNumber,ProductType | Format-List
+          Get-Process explorer,Widgets,WidgetService -ErrorAction SilentlyContinue | Select-Object Name,SessionId | Format-Table
+          $web = Get-AppxPackage -AllUsers -Name MicrosoftWindows.Client.WebExperience
+          $web | Select-Object Name,Version,Architecture,InstallLocation | Format-List
+          if ($os.ProductType -ne 1) { throw "Not client Windows" }
+          if (!$web) { throw "Windows Web Experience / native Widgets board missing from the hosted image" }
+          if (!(Get-Process explorer -ErrorAction SilentlyContinue)) { throw "No interactive Windows shell in the hosted runner session" }
+          if (!(Get-ChildItem $web.InstallLocation -Filter Widgets.exe -Recurse -ErrorAction SilentlyContinue)) { throw "Native Widgets board executable not found" }
+          Write-Host "Native Windows 11 host installed; actual board launch and packaged app screenshots still require separate offline verification."
