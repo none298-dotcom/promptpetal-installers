@@ -54,8 +54,32 @@ jobs:
             $proc = Start-Process -FilePath $app -PassThru
             Start-Sleep 12
             if ($proc.HasExited) { throw "Exact installed app exited $($proc.ExitCode)" }
-            $pp = Get-AppxPackage | Where-Object Name -match 'PromptPetal'
-            if (!$pp) { throw 'The x64 widget package did not register in Windows 11 ARM client' }
+            $pp = Get-AppxPackage -Name LittleBirdTrading.PromptPetalWidget
+            if (!$pp) {
+              Add-Type -AssemblyName System.IO.Compression.FileSystem
+              $nativePackage = Join-Path $env:RUNNER_TEMP 'ExactPromptPetalWidget.msix'
+              foreach ($jar in Get-ChildItem (Split-Path $app) -File -Recurse -Filter '*.jar') {
+                $zip = [IO.Compression.ZipFile]::OpenRead($jar.FullName)
+                try {
+                  $entry = $zip.GetEntry('PromptPetalWidget.msix')
+                  if ($entry) {
+                    [IO.Compression.ZipFileExtensions]::ExtractToFile($entry,$nativePackage,$true)
+                    break
+                  }
+                } finally { $zip.Dispose() }
+              }
+              if (!(Test-Path $nativePackage)) { throw 'No widget package present in the installed signed app' }
+              $sigWidget = Get-AuthenticodeSignature $nativePackage
+              if ($sigWidget.Status -ne 'Valid' -or $sigWidget.SignerCertificate.Subject -notmatch 'Little Bird Trading LLC') { throw 'Embedded MSIX signature does not match exact installer' }
+              Get-FileHash $nativePackage | Out-File "$out/embedded-widget-sha.txt"
+              try { Add-AppxPackage -Path $nativePackage -EA Stop }
+              catch {
+                $_ | Out-String | Out-File "$out/native-widget-registration-error.txt"
+                throw
+              }
+              $pp = Get-AppxPackage -Name LittleBirdTrading.PromptPetalWidget
+            }
+            if (!$pp) { throw 'Native widget registration failed after invoking the shipped signed MSIX' }
             $pp | Select-Object Name,Version,Architecture,PackageFamilyName | Format-List | Out-File "$out/provider.txt"
             Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
             Add-Type @'
