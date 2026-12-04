@@ -91,6 +91,43 @@ jobs:
             [DllImport("user32.dll")] public static extern void mouse_event(uint flags,uint x,uint y,uint data,UIntPtr extra);
           }
           '@
+            $root = [Windows.Automation.AutomationElement]::RootElement
+            $all = [Windows.Automation.Condition]::TrueCondition
+            function Press($target) {
+              $invoke = $null
+              if ($target.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern,[ref]$invoke)) { $invoke.Invoke(); return }
+              $r = $target.Current.BoundingRectangle
+              if ($r.IsEmpty) { throw 'Native widget button has no bounds' }
+              [NativeK]::SetCursorPos([int]($r.X+$r.Width/2),[int]($r.Y+$r.Height/2)) | Out-Null
+              [NativeK]::mouse_event(2,0,0,0,[uintptr]::Zero)
+              [NativeK]::mouse_event(4,0,0,0,[uintptr]::Zero)
+            }
+            for ($page=0; $page -lt 4; $page++) {
+              $overlay = $root.FindAll([Windows.Automation.TreeScope]::Children,$all) |
+                Where-Object { $_.Current.ClassName -eq 'Shell_OOBEProxy' } | Select-Object -First 1
+              if (!$overlay) { break }
+              $nodes = @($overlay.FindAll([Windows.Automation.TreeScope]::Descendants,$all) | ForEach-Object { $_ })
+              $names = @($nodes | ForEach-Object { $_.Current.Name })
+              $names | Where-Object { $_ } | Out-File "$out/isolated-privacypage-$page.txt"
+              if (($names -join ' ') -notmatch '(?i)choose privacy settings|location|find my device|inking|diagnostic data|tailored experiences|personalized offers|advertising id') {
+                throw 'The disposable OS modal is not a recognized privacy settings page. No account or terms flow followed.'
+              }
+              $words = '(?i)location|find my device|inking|typing|diagnostic data|tailored experiences|personalized offers|advertising id'
+              foreach ($n in $nodes) {
+                if ($n.Current.Name -notmatch $words) { continue }
+                $toggle = $null
+                if ($n.TryGetCurrentPattern([Windows.Automation.TogglePattern]::Pattern,[ref]$toggle) -and $toggle.Current.ToggleState -eq [Windows.Automation.ToggleState]::On) {
+                  $toggle.Toggle()
+                  if ($toggle.Current.ToggleState -eq [Windows.Automation.ToggleState]::On) { throw "Could not disable optional $($n.Current.Name) on isolated VM" }
+                }
+              }
+              $stillOn = @($nodes | Where-Object { $_.Current.ControlType -eq [Windows.Automation.ControlType]::Button -and $_.Current.Name -eq 'Yes' })
+              if ($stillOn.Count) { throw 'Unlabelled opt-in remained in privacy page; stopped rather than guessing controls.' }
+              $next = $nodes | Where-Object { $_.Current.ControlType -eq [Windows.Automation.ControlType]::Button -and $_.Current.Name -match '^(Next|Accept)$' } | Select-Object -First 1
+              if (!$next) { throw 'Could not find privacy settings continuation; no bypass attempted' }
+              Press $next
+              Start-Sleep 4
+            }
             [NativeK]::keybd_event(0x5B,0,0,[uintptr]::Zero)
             [NativeK]::keybd_event(0x57,0,0,[uintptr]::Zero)
             [NativeK]::keybd_event(0x57,0,2,[uintptr]::Zero)
@@ -107,15 +144,6 @@ jobs:
                   $e.FindAll([Windows.Automation.TreeScope]::Descendants,$all) | ForEach-Object { $_ }
                 }
               }
-            }
-            function Press($target) {
-              $invoke = $null
-              if ($target.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern,[ref]$invoke)) { $invoke.Invoke(); return }
-              $r = $target.Current.BoundingRectangle
-              if ($r.IsEmpty) { throw 'Native widget button has no bounds' }
-              [NativeK]::SetCursorPos([int]($r.X+$r.Width/2),[int]($r.Y+$r.Height/2)) | Out-Null
-              [NativeK]::mouse_event(2,0,0,0,[uintptr]::Zero)
-              [NativeK]::mouse_event(4,0,0,0,[uintptr]::Zero)
             }
             function Dump($file) { AX | ForEach-Object { $_.Current.Name } | Where-Object { $_ } | Out-File "$out/$file" }
             $top = $root.FindAll([Windows.Automation.TreeScope]::Children,$all)
