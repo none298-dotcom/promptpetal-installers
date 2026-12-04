@@ -1,0 +1,127 @@
+name: Prompt Petal exact release on the native Windows Widgets board
+on:
+  push:
+    branches:
+      - pp-native-widgets-capture-1-5
+permissions:
+  contents: read
+  actions: read
+jobs:
+  widgets:
+    runs-on: windows-11-arm
+    timeout-minutes: 12
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-verification-microsoft-0efc2d63805ad93ac52487bc20de9ba9c765429d
+          run-id: 47196145171
+          github-token: ${{ github.token }}
+          path: candidate
+      - name: Run exact installer and inspect real Widgets board with synthetic local data
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $out = (New-Item -ItemType Directory proof).FullName
+          $installer = (Get-ChildItem candidate -File -Recurse -Filter 'Prompt Petal-1.5.0.exe').FullName
+          $sha = (Get-FileHash $installer -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($sha -ne '8257b0e93fb3b83172e8b7028351b9f3e05ffe7780c9810a86535ae255eb737b') { throw 'Wrong signed release artifact' }
+          $sig = Get-AuthenticodeSignature $installer
+          if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'Little Bird Trading LLC') { throw 'Authenticode mismatch' }
+          $session = (Get-Process -ID $PID).SessionId
+          if (!(Get-Process explorer -EA SilentlyContinue | Where-Object SessionId -eq $session)) { throw "No interactive shell in current runner session $session" }
+          $web = Get-AppxPackage -Name MicrosoftWindows.Client.WebExperience
+          if (!$web) { throw 'Widgets host not installed for runner user' }
+          $rules = @()
+          foreach ($exe in Get-ChildItem $web.InstallLocation -File -Recurse -Filter '*.exe') {
+            $rules += New-NetFirewallRule -DisplayName ('PP widget proof deny ' + $exe.Name) -Direction Outbound -Action Block -Program $exe.FullName -Profile Any
+          }
+          foreach ($exe in Get-Process msedgewebview2 -EA SilentlyContinue) {
+            if ($exe.Path) { $rules += New-NetFirewallRule -DisplayName 'PP proof WebView deny' -Direction Outbound -Action Block -Program $exe.Path -Profile Any }
+          }
+          try {
+            $rc = (Start-Process -FilePath $installer -ArgumentList '/quiet' -Wait -PassThru).ExitCode
+            if ($rc -ne 0) { throw "Exact Windows Store installer on ARM client exited $rc" }
+            $roots = @("$env:LOCALAPPDATA\Prompt Petal","$env:ProgramFiles\Prompt Petal","${env:ProgramFiles(x86)}\Prompt Petal") | Where-Object { $_ -and (Test-Path $_) }
+            $app = ($roots | ForEach-Object { Get-ChildItem -LiteralPath $_ -Filter 'Prompt Petal.exe' -Recurse -File } | Select-Object -First 1).FullName
+            if (!$app) { throw 'Installed release not located' }
+            foreach ($exe in Get-ChildItem (Split-Path $app) -File -Recurse -Filter '*.exe') {
+              $rules += New-NetFirewallRule -DisplayName ('PP app proof deny ' + $exe.Name) -Direction Outbound -Action Block -Program $exe.FullName -Profile Any
+            }
+            $store = New-Item -ItemType Directory -Force "$env:APPDATA\PromptPetal"
+            Set-Content (Join-Path $store 'entitlement.json') '{"source":"lifetime","updatedAt":"2026-12-03T00:00:00Z"}' -Encoding utf8NoBOM
+            Set-Content (Join-Path $store 'boards.json') '[{"id":"00000000-0000-0000-0000-000000000001","name":"General","isDefault":true}]' -Encoding utf8NoBOM
+            Set-Content (Join-Path $store 'petals.json') '[{"id":"11111111-2222-3333-4444-555555555555","boardID":"00000000-0000-0000-0000-000000000001","name":"Research","template":"Research this","slot":0,"isEnabled":true,"actionType":"insert_template"},{"id":"11111111-2222-3333-4444-555555555556","boardID":"00000000-0000-0000-0000-000000000001","name":"Rewrite","template":"Rewrite this","slot":1,"isEnabled":true,"actionType":"insert_template"}]' -Encoding utf8NoBOM
+            $proc = Start-Process -FilePath $app -PassThru
+            Start-Sleep 12
+            if ($proc.HasExited) { throw "Exact installed app exited $($proc.ExitCode)" }
+            $pp = Get-AppxPackage | Where-Object Name -match 'PromptPetal'
+            if (!$pp) { throw 'The x64 widget package did not register in Windows 11 ARM client' }
+            $pp | Select-Object Name,Version,Architecture,PackageFamilyName | Format-List | Out-File "$out/provider.txt"
+            Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
+            Add-Type @'
+          using System;
+          using System.Runtime.InteropServices;
+          public static class NativeK {
+            [DllImport("user32.dll")] public static extern void keybd_event(byte a, byte b, uint c, UIntPtr d);
+            [DllImport("user32.dll")] public static extern bool SetCursorPos(int x,int y);
+            [DllImport("user32.dll")] public static extern void mouse_event(uint flags,uint x,uint y,uint data,UIntPtr extra);
+          }
+          '@
+            [NativeK]::keybd_event(0x5B,0,0,[uintptr]::Zero)
+            [NativeK]::keybd_event(0x57,0,0,[uintptr]::Zero)
+            [NativeK]::keybd_event(0x57,0,2,[uintptr]::Zero)
+            [NativeK]::keybd_event(0x5B,0,2,[uintptr]::Zero)
+            Start-Sleep 8
+            $root = [Windows.Automation.AutomationElement]::RootElement
+            $all = [Windows.Automation.Condition]::TrueCondition
+            function AX {
+              $top = $root.FindAll([Windows.Automation.TreeScope]::Children,$all)
+              foreach ($e in $top) {
+                if ($e.Current.Name -match '(?i)widget') {
+                  $e
+                  $e.FindAll([Windows.Automation.TreeScope]::Descendants,$all) | ForEach-Object { $_ }
+                }
+              }
+            }
+            function Press($target) {
+              $invoke = $null
+              if ($target.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern,[ref]$invoke)) { $invoke.Invoke(); return }
+              $r = $target.Current.BoundingRectangle
+              if ($r.IsEmpty) { throw 'Native widget button has no bounds' }
+              [NativeK]::SetCursorPos([int]($r.X+$r.Width/2),[int]($r.Y+$r.Height/2)) | Out-Null
+              [NativeK]::mouse_event(2,0,0,0,[uintptr]::Zero)
+              [NativeK]::mouse_event(4,0,0,0,[uintptr]::Zero)
+            }
+            function Dump($file) { AX | ForEach-Object { $_.Current.Name } | Where-Object { $_ } | Out-File "$out/$file" }
+            Dump 'native-board-before.txt'
+            $add = AX | Where-Object { $_.Current.Name -match '(?i)^(add widgets?|pin widgets?)$' } | Select-Object -First 1
+            if (!$add) { throw 'Native board did not expose Add widgets offline; no sign-in or onboarding bypass allowed' }
+            Press $add
+            Start-Sleep 3
+            Dump 'native-board-picker.txt'
+            $petal = AX | Where-Object { $_.Current.Name -eq 'Prompt Petal' } | Select-Object -First 1
+            if (!$petal) { throw 'Native board picker does not list installed Prompt Petal widget' }
+            Press $petal
+            Start-Sleep 2
+            $pin = AX | Where-Object { $_.Current.Name -match '(?i)^(pin|add widget|add)$' } | Select-Object -First 1
+            if ($pin) { Press $pin; Start-Sleep 3 }
+            Dump 'native-board-installed.txt'
+            $roots = AX | Where-Object { $_.Current.Name -eq 'Prompt Petal' -and !$_.Current.BoundingRectangle.IsEmpty }
+            $proof = (Get-Content "$out/native-board-installed.txt" -Raw)
+            if (!$roots -or $proof -notmatch 'Research') { throw 'Native Widget Board does not yet display verified scratch petal' }
+            $bounds = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $bmp = New-Object Drawing.Bitmap $bounds.Width,$bounds.Height
+            $graphics = [Drawing.Graphics]::FromImage($bmp)
+            $graphics.CopyFromScreen($bounds.Location,[Drawing.Point]::Empty,$bounds.Size)
+            $graphics.Dispose()
+            $bmp.Save("$out/native-windows11-widget-proof.png",[Drawing.Imaging.ImageFormat]::Png)
+            $bmp.Dispose()
+            "installer_sha256=$sha" | Out-File "$out/provenance.txt"
+          } finally { $rules | Remove-NetFirewallRule }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: exact-windows11-widget-board-native-proof
+          path: proof
+          if-no-files-found: warn
+          retention-days: 5
