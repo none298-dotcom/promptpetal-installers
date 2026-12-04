@@ -100,8 +100,9 @@ jobs:
             $all = [Windows.Automation.Condition]::TrueCondition
             function AX {
               $top = $root.FindAll([Windows.Automation.TreeScope]::Children,$all)
+              $widgetPids = @(Get-Process Widgets,WidgetService,msedgewebview2 -EA SilentlyContinue | Select-Object -ExpandProperty Id)
               foreach ($e in $top) {
-                if ($e.Current.Name -match '(?i)widget') {
+                if ($e.Current.Name -match '(?i)widget' -or $e.Current.ProcessId -in $widgetPids) {
                   $e
                   $e.FindAll([Windows.Automation.TreeScope]::Descendants,$all) | ForEach-Object { $_ }
                 }
@@ -117,8 +118,18 @@ jobs:
               [NativeK]::mouse_event(4,0,0,0,[uintptr]::Zero)
             }
             function Dump($file) { AX | ForEach-Object { $_.Current.Name } | Where-Object { $_ } | Out-File "$out/$file" }
+            $top = $root.FindAll([Windows.Automation.TreeScope]::Children,$all)
+            $top | ForEach-Object { "{0} {1} {2}" -f $_.Current.ProcessId,$_.Current.ClassName,$_.Current.Name } | Out-File "$out/runner-window-list.txt"
+            Get-Process Widgets,WidgetService,msedgewebview2 -EA SilentlyContinue | Select-Object Name,Id,SessionId,MainWindowTitle | Format-List | Out-File "$out/native-host-processes.txt"
+            $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $snapshot = New-Object Drawing.Bitmap $b.Width,$b.Height
+            $g = [Drawing.Graphics]::FromImage($snapshot)
+            $g.CopyFromScreen($b.Location,[Drawing.Point]::Empty,$b.Size)
+            $g.Dispose()
+            $snapshot.Save("$out/runner-shell-diagnostic-not-store-art.png",[Drawing.Imaging.ImageFormat]::Png)
+            $snapshot.Dispose()
             Dump 'native-board-before.txt'
-            $add = AX | Where-Object { $_.Current.Name -match '(?i)^(add widgets?|pin widgets?)$' } | Select-Object -First 1
+            $add = AX | Where-Object { $_.Current.Name -match '(?i)^(add widgets?|pin widgets?|\+)$' -and $_.Current.ControlType -eq [Windows.Automation.ControlType]::Button } | Select-Object -First 1
             if (!$add) { throw 'Native board did not expose Add widgets offline; no sign-in or onboarding bypass allowed' }
             Press $add
             Start-Sleep 3
