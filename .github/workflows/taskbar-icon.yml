@@ -1,0 +1,91 @@
+name: Photograph the usage taskbar icon
+
+# Builds the app from the private source, gives it a sample reading, and photographs the
+# real Windows taskbar and a real Linux dock (Plank, which listens for the number).
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: "Branch, tag or sha of the private source"
+        default: main
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: none298-dotcom/promptpetal
+          ref: ${{ inputs.source_ref }}
+          ssh-key: ${{ secrets.SOURCE_DEPLOY_KEY }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Build
+        working-directory: desktop
+        shell: bash
+        run: ./gradlew createDistributable --no-daemon
+      - name: Photograph the taskbar
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory artifacts | Out-Null
+          $env:PROMPTPETAL_HOME = "$env:RUNNER_TEMP\pp"
+          New-Item -ItemType Directory $env:PROMPTPETAL_HOME | Out-Null
+          '{"whatsNewDontShow":true}' | Set-Content "$env:PROMPTPETAL_HOME\settings.json" -Encoding utf8
+          $env:PROMPTPETAL_USAGE_SAMPLE = "62"
+          $exe = Get-ChildItem desktop/build/compose/binaries/main/app -Recurse -Filter "Prompt Petal.exe" | Select-Object -First 1
+          Start-Process $exe.FullName
+          Start-Sleep 30
+          Add-Type -AssemblyName System.Windows.Forms,System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          $bmp.Save("artifacts/windows-taskbar.png")
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: artifacts/
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: none298-dotcom/promptpetal
+          ref: ${{ inputs.source_ref }}
+          ssh-key: ${{ secrets.SOURCE_DEPLOY_KEY }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Install a desktop with a dock
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q xvfb openbox plank imagemagick dbus-x11 fakeroot xdg-utils desktop-file-utils
+      - name: Build and install the .deb
+        working-directory: desktop
+        run: |
+          ./gradlew packageDeb --no-daemon "-Pchannel=linux"
+          ../packaging/linux/deb/finish-deb.sh build/compose/binaries/main/deb/*.deb
+          sudo apt-get install -y ./build/compose/binaries/main/deb/*.deb
+      - name: Photograph the dock
+        run: |
+          mkdir artifacts
+          cat > /tmp/shot.sh <<'S'
+          openbox & sleep 2
+          plank & sleep 5
+          export PROMPTPETAL_HOME="$(mktemp -d)"
+          echo '{"whatsNewDontShow":true}' > "$PROMPTPETAL_HOME/settings.json"
+          PROMPTPETAL_USAGE_SAMPLE=62 prompt-petal > artifacts/app.log 2>&1 &
+          sleep 40
+          import -window root artifacts/linux-dock.png
+          S
+          xvfb-run -s "-screen 0 1280x800x24" dbus-run-session -- bash /tmp/shot.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: artifacts/
