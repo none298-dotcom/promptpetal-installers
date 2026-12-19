@@ -233,12 +233,22 @@ jobs:
             exit 1
           fi
 
+      - name: Encrypt linux-verify
+        if: always()
+        shell: bash
+        env:
+          KEY: ${{ secrets.SHOTS_KEY }}
+        run: |
+          test -n "$KEY"
+          mkdir -p enc
+          (cd "artifacts" && ls -d *.png *.txt *.log 2>/dev/null) > enc/linux-verify.list || true
+          tar -C "artifacts" -czf enc/linux-verify.tgz -T enc/linux-verify.list
+          openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:KEY -in enc/linux-verify.tgz -out enc/linux-verify.enc
+          rm enc/linux-verify.tgz
       - name: Keep the evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: linux-verify
-          path: |
-            artifacts/*.png
-            artifacts/*.txt
-            artifacts/*.log
+          path: enc/linux-verify.enc
+          retention-days: 5
