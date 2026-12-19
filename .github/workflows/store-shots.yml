@@ -275,3 +275,47 @@ jobs:
           name: apple-watch-${{ matrix.lang }}
           path: shots.tgz.gpg
           retention-days: 5
+
+  compose:
+    needs: [android-phone, wear, android-tablet, iphone, ipad, apple-watch]
+    if: ${{ !cancelled() && inputs.only == '' }}
+    runs-on: xcode-27
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        lang: ${{ fromJSON(inputs.languages) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: none298-dotcom/promptpetal
+          ref: ${{ inputs.source_ref }}
+          ssh-key: ${{ secrets.SOURCE_DEPLOY_KEY }}
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: "*-${{ matrix.lang }}"
+          path: encin
+      - name: Unpack the captures
+        env:
+          KEY: ${{ secrets.SHOTS_KEY }}
+        run: |
+          which gpg || brew install -q gnupg
+          for f in encin/*/shots.tgz.gpg; do
+            printf '%s' "$KEY" | gpg --batch --pinentry-mode loopback --passphrase-fd 0 -d "$f" | tar -xzf - -C store-assets/project-q/captures
+          done
+      - name: Compose
+        run: bash tools/ci/compose.sh ${{ matrix.lang }}
+      - name: Encrypt the panels
+        if: always()
+        env:
+          KEY: ${{ secrets.SHOTS_KEY }}
+        run: |
+          mkdir -p store-assets/project-q/captures/lang/${{ matrix.lang }}
+          tar -C store-assets/project-q/captures -czf panels.tgz lang/${{ matrix.lang }}
+          printf '%s' "$KEY" | gpg --batch --pinentry-mode loopback --passphrase-fd 0 -c -o panels.tgz.gpg panels.tgz
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: panels-${{ matrix.lang }}
+          path: panels.tgz.gpg
+          retention-days: 5
