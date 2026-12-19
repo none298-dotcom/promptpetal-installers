@@ -54,7 +54,7 @@ jobs:
           ram-size: 4096M
           cores: 4
           disk-size: 6G
-          emulator-options: -no-snapshot -memory 4096 -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect
+          emulator-options: -no-snapshot -memory 4096 -no-window -no-audio -no-boot-anim -gpu swangle_indirect
           script: adb shell wm size 1080x2424 && adb shell wm density 420 && bash tools/ci/q-android.sh ${{ matrix.lang }}
       - name: Encrypt the screens
         if: always()
