@@ -47,9 +47,9 @@ jobs:
           target: google_apis_playstore
           arch: x86_64
           profile: pixel_7
-          ram-size: 3072M
+          ram-size: 4096M
           disk-size: 6G
-          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect
+          emulator-options: -no-snapshot -memory 4096 -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect
           script: adb shell wm size 1080x2424 && adb shell wm density 420 && bash tools/ci/q-android.sh ${{ matrix.lang }}
       - name: Encrypt the screens
         if: always()
@@ -99,9 +99,9 @@ jobs:
           target: android-wear
           arch: x86_64
           profile: wearos_large_round
-          ram-size: 2048M
+          ram-size: 3072M
           disk-size: 6G
-          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect
+          emulator-options: -no-snapshot -memory 4096 -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect
           script: bash tools/ci/q-wear.sh ${{ matrix.lang }}
       - name: Encrypt the screens
         if: always()
@@ -153,7 +153,7 @@ jobs:
           profile: pixel_c
           ram-size: 3072M
           disk-size: 6G
-          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect
+          emulator-options: -no-snapshot -memory 4096 -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect
           script: bash tools/ci/q-tablet.sh ${{ matrix.lang }}
       - name: Encrypt the screens
         if: always()
