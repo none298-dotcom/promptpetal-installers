@@ -170,3 +170,35 @@ jobs:
           name: android-tablet-${{ matrix.lang }}
           path: shots.tgz.gpg
           retention-days: 5
+
+  iphone:
+    runs-on: xcode-27
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        lang: ${{ fromJSON(inputs.languages) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: none298-dotcom/promptpetal
+          ref: ${{ inputs.source_ref }}
+          ssh-key: ${{ secrets.SOURCE_DEPLOY_KEY }}
+      - name: Capture
+        run: bash tools/ci/q-iphone.sh ${{ matrix.lang }}
+      - name: Encrypt the screens
+        if: always()
+        env:
+          KEY: ${{ secrets.SHOTS_KEY }}
+        run: |
+          test -n "$KEY"
+          which gpg || brew install -q gnupg
+          mkdir -p store-assets/project-q/captures/lang/${{ matrix.lang }}
+          tar -C store-assets/project-q/captures -czf shots.tgz lang/${{ matrix.lang }}
+          printf '%s' "$KEY" | gpg --batch --pinentry-mode loopback --passphrase-fd 0 -c -o shots.tgz.gpg shots.tgz
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: iphone-${{ matrix.lang }}
+          path: shots.tgz.gpg
+          retention-days: 5
