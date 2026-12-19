@@ -21,7 +21,7 @@ jobs:
   android-phone:
     if: ${{ inputs.only == '' || inputs.only == 'android-phone' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
@@ -45,6 +45,36 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - name: Capture
+        id: cap1
+        continue-on-error: true
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_apis_playstore
+          arch: x86_64
+          profile: pixel_7
+          ram-size: 4096M
+          cores: 4
+          disk-size: 6G
+          emulator-options: -no-snapshot -memory 4096 -no-window -no-audio -no-boot-anim -gpu swangle_indirect
+          script: adb shell wm size 1080x2424 && adb shell wm density 420 && bash tools/ci/q-android.sh ${{ matrix.lang }}
+      - name: Capture (try 2)
+        id: cap2
+        continue-on-error: true
+        if: steps.cap1.outcome == 'failure'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_apis_playstore
+          arch: x86_64
+          profile: pixel_7
+          ram-size: 4096M
+          cores: 4
+          disk-size: 6G
+          emulator-options: -no-snapshot -memory 4096 -no-window -no-audio -no-boot-anim -gpu swangle_indirect
+          script: adb shell wm size 1080x2424 && adb shell wm density 420 && bash tools/ci/q-android.sh ${{ matrix.lang }}
+      - name: Capture (try 3)
+        if: steps.cap2.outcome == 'failure'
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 36
@@ -75,7 +105,7 @@ jobs:
   wear:
     if: ${{ inputs.only == '' || inputs.only == 'wear' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
@@ -99,6 +129,36 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - name: Capture
+        id: cap1
+        continue-on-error: true
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: android-wear
+          arch: x86_64
+          profile: wearos_large_round
+          ram-size: 3072M
+          cores: 4
+          disk-size: 6G
+          emulator-options: -no-snapshot -memory 4096 -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect
+          script: bash tools/ci/q-wear.sh ${{ matrix.lang }}
+      - name: Capture (try 2)
+        id: cap2
+        continue-on-error: true
+        if: steps.cap1.outcome == 'failure'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: android-wear
+          arch: x86_64
+          profile: wearos_large_round
+          ram-size: 3072M
+          cores: 4
+          disk-size: 6G
+          emulator-options: -no-snapshot -memory 4096 -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect
+          script: bash tools/ci/q-wear.sh ${{ matrix.lang }}
+      - name: Capture (try 3)
+        if: steps.cap2.outcome == 'failure'
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
@@ -129,7 +189,7 @@ jobs:
   android-tablet:
     if: ${{ inputs.only == '' || inputs.only == 'android-tablet' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
@@ -153,6 +213,36 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - name: Capture
+        id: cap1
+        continue-on-error: true
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis_playstore
+          arch: x86_64
+          profile: pixel_c
+          ram-size: 3072M
+          cores: 4
+          disk-size: 6G
+          emulator-options: -no-snapshot -memory 4096 -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect
+          script: bash tools/ci/q-tablet.sh ${{ matrix.lang }}
+      - name: Capture (try 2)
+        id: cap2
+        continue-on-error: true
+        if: steps.cap1.outcome == 'failure'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis_playstore
+          arch: x86_64
+          profile: pixel_c
+          ram-size: 3072M
+          cores: 4
+          disk-size: 6G
+          emulator-options: -no-snapshot -memory 4096 -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect
+          script: bash tools/ci/q-tablet.sh ${{ matrix.lang }}
+      - name: Capture (try 3)
+        if: steps.cap2.outcome == 'failure'
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
