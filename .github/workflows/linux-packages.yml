@@ -45,11 +45,23 @@ jobs:
       - name: Build the app image folder
         working-directory: desktop
         run: ./gradlew createDistributable --no-daemon "-Pchannel=linux" "-PappBuild=${{ inputs.app_build }}"
+      - name: Encrypt app-folder
+        shell: bash
+        env:
+          KEY: ${{ secrets.SHOTS_KEY }}
+        run: |
+          test -n "$KEY"
+          mkdir -p enc
+          (cd "desktop/build/compose/binaries/main/app" && ls -d * 2>/dev/null) > enc/app-folder.list || true
+          tar -C "desktop/build/compose/binaries/main/app" -czf enc/app-folder.tgz -T enc/app-folder.list
+          openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:KEY -in enc/app-folder.tgz -out enc/app-folder.enc
+          rm enc/app-folder.tgz
       - name: Upload the app image folder for the Snap and the Flatpak
         uses: actions/upload-artifact@v4
         with:
           name: app-folder
-          path: desktop/build/compose/binaries/main/app/
+          path: enc/app-folder.enc
+          retention-days: 5
       - name: Build the AppImage's own copy, which updates itself from the feed
         working-directory: desktop
         run: |
@@ -65,13 +77,24 @@ jobs:
         run: |
           chmod +x out/Prompt_Petal-x86_64.AppImage
           packaging/linux/ci/insert-check.sh "$PWD/out/Prompt_Petal-x86_64.AppImage" artifacts ${{ inputs.break_mode }}
+      - name: Encrypt appimage
+        if: always()
+        shell: bash
+        env:
+          KEY: ${{ secrets.SHOTS_KEY }}
+        run: |
+          test -n "$KEY"
+          mkdir -p enc
+          (cd "." && ls -d out/Prompt_Petal-x86_64.AppImage artifacts 2>/dev/null) > enc/appimage.list || true
+          tar -C "." -czf enc/appimage.tgz -T enc/appimage.list
+          openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:KEY -in enc/appimage.tgz -out enc/appimage.enc
+          rm enc/appimage.tgz
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: appimage
-          path: |
-            out/Prompt_Petal-x86_64.AppImage
-            artifacts/
+          path: enc/appimage.enc
+          retention-days: 5
 
   snap:
     needs: app-image
@@ -86,7 +109,14 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: app-folder
-          path: appfolder
+          path: encin
+      - name: Decrypt app-folder
+        shell: bash
+        env:
+          KEY: ${{ secrets.SHOTS_KEY }}
+        run: |
+          mkdir -p "appfolder"
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:KEY -in encin/app-folder.enc | tar -xzf - -C "appfolder"
       - name: Stage the app folder
         run: |
           cp -r "appfolder/Prompt Petal" packaging/linux/app
@@ -125,13 +155,24 @@ jobs:
         with:
           snap: ${{ steps.build.outputs.snap }}
           release: stable
+      - name: Encrypt snap
+        if: always()
+        shell: bash
+        env:
+          KEY: ${{ secrets.SHOTS_KEY }}
+        run: |
+          test -n "$KEY"
+          mkdir -p enc
+          (cd "." && ls -d *.snap packaging/linux/*.snap artifacts 2>/dev/null) > enc/snap.list || true
+          tar -C "." -czf enc/snap.tgz -T enc/snap.list
+          openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:KEY -in enc/snap.tgz -out enc/snap.enc
+          rm enc/snap.tgz
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: snap
-          path: |
-            ${{ steps.build.outputs.snap }}
-            artifacts/
+          path: enc/snap.enc
+          retention-days: 5
 
   flatpak:
     needs: app-image
@@ -149,7 +190,14 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: app-folder
-          path: appfolder
+          path: encin
+      - name: Decrypt app-folder
+        shell: bash
+        env:
+          KEY: ${{ secrets.SHOTS_KEY }}
+        run: |
+          mkdir -p "appfolder"
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:KEY -in encin/app-folder.enc | tar -xzf - -C "appfolder"
       - name: Stage the app folder
         run: |
           cp -r "appfolder/Prompt Petal" packaging/linux/app
@@ -159,10 +207,22 @@ jobs:
           bundle: prompt-petal.flatpak
           manifest-path: packaging/linux/com.promptpetal.PromptPetal.yml
           cache: false
+      - name: Encrypt flatpak-bundle
+        shell: bash
+        env:
+          KEY: ${{ secrets.SHOTS_KEY }}
+        run: |
+          test -n "$KEY"
+          mkdir -p enc
+          (cd "." && ls -d prompt-petal.flatpak 2>/dev/null) > enc/flatpak-bundle.list || true
+          tar -C "." -czf enc/flatpak-bundle.tgz -T enc/flatpak-bundle.list
+          openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:KEY -in enc/flatpak-bundle.tgz -out enc/flatpak-bundle.enc
+          rm enc/flatpak-bundle.tgz
       - uses: actions/upload-artifact@v4
         with:
           name: flatpak-bundle
-          path: prompt-petal.flatpak
+          path: enc/flatpak-bundle.enc
+          retention-days: 5
 
   flatpak-run:
     needs: flatpak
@@ -177,6 +237,14 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: flatpak-bundle
+          path: encin
+      - name: Decrypt flatpak-bundle
+        shell: bash
+        env:
+          KEY: ${{ secrets.SHOTS_KEY }}
+        run: |
+          mkdir -p "."
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:KEY -in encin/flatpak-bundle.enc | tar -xzf - -C "."
       - name: The Flatpak puts a petal into a real editor
         run: |
           sudo apt-get update -q
@@ -185,11 +253,24 @@ jobs:
           flatpak --user install -y --noninteractive flathub org.gnome.Platform//48
           flatpak --user install -y --noninteractive --bundle prompt-petal.flatpak
           packaging/linux/ci/insert-check.sh "flatpak run com.promptpetal.PromptPetal" artifacts ${{ inputs.break_mode }}
+      - name: Encrypt flatpak-run
+        if: always()
+        shell: bash
+        env:
+          KEY: ${{ secrets.SHOTS_KEY }}
+        run: |
+          test -n "$KEY"
+          mkdir -p enc
+          (cd "." && ls -d artifacts 2>/dev/null) > enc/flatpak-run.list || true
+          tar -C "." -czf enc/flatpak-run.tgz -T enc/flatpak-run.list
+          openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:KEY -in enc/flatpak-run.tgz -out enc/flatpak-run.enc
+          rm enc/flatpak-run.tgz
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: flatpak-run
-          path: artifacts/
+          path: enc/flatpak-run.enc
+          retention-days: 5
 
   fedora:
     # Fedora gets the same AppImage the website offers, run on Fedora's own libraries.
@@ -200,7 +281,7 @@ jobs:
       image: fedora:41
     steps:
       - name: Tools for the desktop
-        run: dnf install -y git openssh-clients xorg-x11-server-Xvfb openbox xdotool mousepad ImageMagick dbus-x11 wmctrl which findutils
+        run: dnf install -y git openssh-clients xorg-x11-server-Xvfb openbox xdotool mousepad ImageMagick dbus-x11 wmctrl which findutils openssl
       - uses: actions/checkout@v4
         with:
           repository: none298-dotcom/promptpetal
@@ -209,7 +290,14 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: appimage
-          path: got
+          path: encin
+      - name: Decrypt appimage
+        shell: bash
+        env:
+          KEY: ${{ secrets.SHOTS_KEY }}
+        run: |
+          mkdir -p "got"
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:KEY -in encin/appimage.enc | tar -xzf - -C "got"
       - name: The AppImage puts a petal into a real editor on Fedora
         env:
           APPIMAGE_EXTRACT_AND_RUN: "1"
@@ -217,8 +305,21 @@ jobs:
           cat /etc/fedora-release
           chmod +x got/out/Prompt_Petal-x86_64.AppImage
           packaging/linux/ci/insert-check.sh "$PWD/got/out/Prompt_Petal-x86_64.AppImage" artifacts ${{ inputs.break_mode }}
+      - name: Encrypt fedora
+        if: always()
+        shell: bash
+        env:
+          KEY: ${{ secrets.SHOTS_KEY }}
+        run: |
+          test -n "$KEY"
+          mkdir -p enc
+          (cd "." && ls -d artifacts 2>/dev/null) > enc/fedora.list || true
+          tar -C "." -czf enc/fedora.tgz -T enc/fedora.list
+          openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:KEY -in enc/fedora.tgz -out enc/fedora.enc
+          rm enc/fedora.tgz
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: fedora
-          path: artifacts/
+          path: enc/fedora.enc
+          retention-days: 5
