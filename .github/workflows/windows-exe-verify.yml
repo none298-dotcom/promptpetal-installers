@@ -874,17 +874,41 @@ jobs:
             Copy-Item "${{ steps.find.outputs.path }}" artifacts/
           }
 
+      - name: Encrypt windows-verification
+        if: always()
+        shell: bash
+        env:
+          KEY: ${{ secrets.SHOTS_KEY }}
+        run: |
+          test -n "$KEY"
+          mkdir -p enc
+          (cd "artifacts" && ls -d * 2>/dev/null) > enc/windows-verification.list || true
+          tar -C "artifacts" -czf enc/windows-verification.tgz -T enc/windows-verification.list
+          openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:KEY -in enc/windows-verification.tgz -out enc/windows-verification.enc
+          rm enc/windows-verification.tgz
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: windows-verification-${{ inputs.channel }}-${{ steps.src.outputs.sha }}
-          path: artifacts
+          path: enc/windows-verification.enc
+          retention-days: 5
 
       # The screenshots alone, so looking at them does not mean downloading the installer too.
+      - name: Encrypt screens
+        if: always()
+        shell: bash
+        env:
+          KEY: ${{ secrets.SHOTS_KEY }}
+        run: |
+          test -n "$KEY"
+          mkdir -p enc
+          (cd "artifacts" && ls -d *.png *.txt 2>/dev/null) > enc/screens.list || true
+          tar -C "artifacts" -czf enc/screens.tgz -T enc/screens.list
+          openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:KEY -in enc/screens.tgz -out enc/screens.enc
+          rm enc/screens.tgz
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: screens-${{ inputs.channel }}-${{ steps.src.outputs.sha }}
-          path: |
-            artifacts/*.png
-            artifacts/*.txt
+          path: enc/screens.enc
+          retention-days: 5
