@@ -224,7 +224,7 @@ jobs:
           ram-size: 3072M
           cores: 4
           disk-size: 6G
-          emulator-options: -no-snapshot -memory 4096 -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect
+          emulator-options: -no-snapshot -memory 4096 -no-window -no-audio -no-boot-anim -gpu swangle_indirect
           script: bash tools/ci/q-tablet.sh ${{ matrix.lang }}
       - name: Capture (try 2)
         id: cap2
@@ -239,7 +239,7 @@ jobs:
           ram-size: 3072M
           cores: 4
           disk-size: 6G
-          emulator-options: -no-snapshot -memory 4096 -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect
+          emulator-options: -no-snapshot -memory 4096 -no-window -no-audio -no-boot-anim -gpu swangle_indirect
           script: bash tools/ci/q-tablet.sh ${{ matrix.lang }}
       - name: Capture (try 3)
         if: steps.cap2.outcome == 'failure'
@@ -252,7 +252,7 @@ jobs:
           ram-size: 3072M
           cores: 4
           disk-size: 6G
-          emulator-options: -no-snapshot -memory 4096 -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect
+          emulator-options: -no-snapshot -memory 4096 -no-window -no-audio -no-boot-anim -gpu swangle_indirect
           script: bash tools/ci/q-tablet.sh ${{ matrix.lang }}
       - name: Encrypt the screens
         if: always()
