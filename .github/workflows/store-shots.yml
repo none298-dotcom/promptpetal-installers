@@ -46,11 +46,11 @@ jobs:
           api-level: 36
           target: google_apis_playstore
           arch: x86_64
-          profile: pixel_9
+          profile: pixel_7
           ram-size: 3072M
           disk-size: 6G
           emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect
-          script: bash tools/ci/q-android.sh ${{ matrix.lang }}
+          script: adb shell wm size 1080x2424 && adb shell wm density 420 && bash tools/ci/q-android.sh ${{ matrix.lang }}
       - name: Encrypt the screens
         if: always()
         env:
