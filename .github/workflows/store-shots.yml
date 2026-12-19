@@ -66,3 +66,107 @@ jobs:
           name: android-phone-${{ matrix.lang }}
           path: shots.tgz.gpg
           retention-days: 5
+
+  wear:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        lang: ${{ fromJSON(inputs.languages) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: none298-dotcom/promptpetal
+          ref: ${{ inputs.source_ref }}
+          ssh-key: ${{ secrets.SOURCE_DEPLOY_KEY }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Build the debug app
+        working-directory: android
+        run: ./gradlew :wear:assembleDebug --no-daemon -q
+      - run: pip install pillow numpy opencv-python-headless
+      - name: Allow the emulator to use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Capture
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: android-wear
+          arch: x86_64
+          profile: wearos_large_round
+          ram-size: 2048M
+          disk-size: 6G
+          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect
+          script: bash tools/ci/q-wear.sh ${{ matrix.lang }}
+      - name: Encrypt the screens
+        if: always()
+        env:
+          KEY: ${{ secrets.SHOTS_KEY }}
+        run: |
+          test -n "$KEY"
+          mkdir -p store-assets/project-q/captures/lang
+          tar -C store-assets/project-q/captures -czf shots.tgz lang/${{ matrix.lang }} || tar -czf shots.tgz -T /dev/null
+          printf '%s' "$KEY" | gpg --batch --pinentry-mode loopback --passphrase-fd 0 -c -o shots.tgz.gpg shots.tgz
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: wear-${{ matrix.lang }}
+          path: shots.tgz.gpg
+          retention-days: 5
+
+  android-tablet:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        lang: ${{ fromJSON(inputs.languages) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: none298-dotcom/promptpetal
+          ref: ${{ inputs.source_ref }}
+          ssh-key: ${{ secrets.SOURCE_DEPLOY_KEY }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Build the debug app
+        working-directory: android
+        run: ./gradlew :app:assembleDebug --no-daemon -q
+      - run: pip install pillow numpy opencv-python-headless
+      - name: Allow the emulator to use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Capture
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_apis_playstore
+          arch: x86_64
+          profile: pixel_c
+          ram-size: 3072M
+          disk-size: 6G
+          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect
+          script: bash tools/ci/q-tablet.sh ${{ matrix.lang }}
+      - name: Encrypt the screens
+        if: always()
+        env:
+          KEY: ${{ secrets.SHOTS_KEY }}
+        run: |
+          test -n "$KEY"
+          mkdir -p store-assets/project-q/captures/lang
+          tar -C store-assets/project-q/captures -czf shots.tgz lang/${{ matrix.lang }} || tar -czf shots.tgz -T /dev/null
+          printf '%s' "$KEY" | gpg --batch --pinentry-mode loopback --passphrase-fd 0 -c -o shots.tgz.gpg shots.tgz
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-tablet-${{ matrix.lang }}
+          path: shots.tgz.gpg
+          retention-days: 5
