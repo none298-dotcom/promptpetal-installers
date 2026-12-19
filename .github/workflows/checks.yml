@@ -1,0 +1,52 @@
+name: Run source checks
+
+# This repo is public: the full output can quote source, so it goes only into an encrypted file.
+on:
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: "Full commit sha or branch of the private source"
+        default: main
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: xcode-27
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: none298-dotcom/promptpetal
+          ref: ${{ inputs.source_ref }}
+          ssh-key: ${{ secrets.SOURCE_DEPLOY_KEY }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run the checks
+        run: |
+          pip3 install -q --break-system-packages pillow
+          [ -f package.json ] && npm ci --silent >/dev/null 2>&1 || true
+          [ -f worker/package.json ] && (cd worker && npm ci --silent >/dev/null 2>&1) || true
+          if tools/verification/run-all.sh > checks.log 2>&1; then echo "ALL PASSED"; else echo "SOME FAILED (details in the encrypted file)"; touch failed; fi
+          grep -E "of [0-9]+ check" checks.log || true
+      - name: Encrypt the output
+        if: always()
+        env:
+          KEY: ${{ secrets.SHOTS_KEY }}
+        run: |
+          test -n "$KEY"
+          which gpg || brew install -q gnupg
+          printf '%s' "$KEY" | gpg --batch --pinentry-mode loopback --passphrase-fd 0 -c -o checks.log.gpg checks.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: checks
+          path: checks.log.gpg
+          retention-days: 5
+      - run: test ! -f failed
