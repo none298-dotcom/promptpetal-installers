@@ -10,12 +10,16 @@ on:
       languages:
         description: 'JSON list, for example ["ja"]'
         default: '["ja"]'
+      only:
+        description: "One job name, or empty for all"
+        default: ""
 
 permissions:
   contents: read
 
 jobs:
   android-phone:
+    if: ${{ inputs.only == '' || inputs.only == 'android-phone' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
@@ -68,6 +72,7 @@ jobs:
           retention-days: 5
 
   wear:
+    if: ${{ inputs.only == '' || inputs.only == 'wear' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
@@ -120,6 +125,7 @@ jobs:
           retention-days: 5
 
   android-tablet:
+    if: ${{ inputs.only == '' || inputs.only == 'android-tablet' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
@@ -172,6 +178,7 @@ jobs:
           retention-days: 5
 
   iphone:
+    if: ${{ inputs.only == '' || inputs.only == 'iphone' }}
     runs-on: xcode-27
     timeout-minutes: 120
     strategy:
@@ -204,6 +211,7 @@ jobs:
           retention-days: 5
 
   ipad:
+    if: ${{ inputs.only == '' || inputs.only == 'ipad' }}
     runs-on: xcode-27
     timeout-minutes: 120
     strategy:
@@ -236,6 +244,7 @@ jobs:
           retention-days: 5
 
   apple-watch:
+    if: ${{ inputs.only == '' || inputs.only == 'apple-watch' }}
     runs-on: xcode-27
     timeout-minutes: 120
     strategy:
