@@ -217,7 +217,7 @@ jobs:
         continue-on-error: true
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 35
+          api-level: 36
           target: google_apis_playstore
           arch: x86_64
           profile: pixel_c
@@ -232,7 +232,7 @@ jobs:
         if: steps.cap1.outcome == 'failure'
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 35
+          api-level: 36
           target: google_apis_playstore
           arch: x86_64
           profile: pixel_c
@@ -245,7 +245,7 @@ jobs:
         if: steps.cap2.outcome == 'failure'
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 35
+          api-level: 36
           target: google_apis_playstore
           arch: x86_64
           profile: pixel_c
