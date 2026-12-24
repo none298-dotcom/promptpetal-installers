@@ -1,0 +1,120 @@
+name: Verify selected text on Windows and Linux
+
+# Drives the built app: select text in another program, pick a petal holding
+# {{selection}}, and check what landed and what is on the clipboard.
+# The source comes from the private repo with the same read-only deploy key and never
+# lands here. This repo is public: logs show only PASS and FAIL lines, and everything
+# else (build output, app logs, screenshots) is uploaded encrypted.
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: "Branch, tag or sha of the private source to test"
+        default: main
+      break_mode:
+        description: "no_pick never picks a petal, so the checks must go red. 'none' for a real run."
+        type: choice
+        default: none
+        options: [none, no_pick]
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: none298-dotcom/promptpetal
+          ref: ${{ inputs.source_ref }}
+          ssh-key: ${{ secrets.SOURCE_DEPLOY_KEY }}
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Build the app
+        shell: bash
+        run: |
+          mkdir -p artifacts
+          cd desktop
+          ./gradlew createDistributable --no-daemon -q "-Pchannel=website" > ../artifacts/build.log 2>&1 || { echo "FAIL: build (details in the encrypted file)"; exit 1; }
+      - name: Select, pick, check
+        shell: pwsh
+        run: |
+          try { Set-DisplayResolution -Width 1920 -Height 1080 -Force | Out-Null } catch {}
+          ./tools/ci/selection/windows.ps1 -Break "${{ inputs.break_mode }}" *> artifacts/test.log
+          $code = $LASTEXITCODE
+          Select-String -Path artifacts/test.log -Pattern '^(PASS|FAIL)' | ForEach-Object { $_.Line }
+          exit $code
+      - name: Encrypt the evidence
+        if: always()
+        shell: bash
+        env:
+          KEY: ${{ secrets.SHOTS_KEY }}
+        run: |
+          test -n "$KEY"
+          tar -czf evidence.tgz artifacts
+          openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:KEY -in evidence.tgz -out selection-windows.enc
+          rm evidence.tgz
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: selection-windows
+          path: selection-windows.enc
+          retention-days: 5
+
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: none298-dotcom/promptpetal
+          ref: ${{ inputs.source_ref }}
+          ssh-key: ${{ secrets.SOURCE_DEPLOY_KEY }}
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Install an X11 desktop and a Wayland compositor
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q xvfb openbox xdotool wmctrl xclip mousepad imagemagick dbus-x11 sway xwayland wl-clipboard grim
+      - name: Build the app
+        run: |
+          mkdir -p artifacts
+          cd desktop
+          ./gradlew createDistributable --no-daemon -q "-Pchannel=linux" > ../artifacts/build.log 2>&1 || { echo "FAIL: build (details in the encrypted file)"; exit 1; }
+      - name: X11 with a window manager
+        run: |
+          code=0
+          dbus-run-session -- bash tools/ci/selection/x11.sh "${{ inputs.break_mode }}" > artifacts/x11.log 2>&1 || code=$?
+          grep -E '^(PASS|FAIL)' artifacts/x11.log || true
+          exit $code
+      - name: Wayland reads nothing
+        if: success() || failure()
+        run: |
+          code=0
+          dbus-run-session -- bash tools/ci/selection/wayland.sh "${{ inputs.break_mode }}" > artifacts/wayland.log 2>&1 || code=$?
+          grep -E '^(PASS|FAIL)' artifacts/wayland.log || true
+          exit $code
+      - name: Encrypt the evidence
+        if: always()
+        env:
+          KEY: ${{ secrets.SHOTS_KEY }}
+        run: |
+          test -n "$KEY"
+          tar -czf evidence.tgz artifacts
+          openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:KEY -in evidence.tgz -out selection-linux.enc
+          rm evidence.tgz
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: selection-linux
+          path: selection-linux.enc
+          retention-days: 5
