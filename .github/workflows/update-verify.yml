@@ -11,6 +11,7 @@ on:
       new_version: { default: "1.6.4" }
       new_build: { default: "62" }
       only: { description: "windows, linux, or empty for both", default: "" }
+      trace: { description: "Linux: record the hand over with strace", type: boolean, default: false }
 
 permissions:
   contents: read
@@ -51,10 +52,12 @@ jobs:
       - name: Tools
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q xvfb openbox dbus-x11 libfuse2t64 tesseract-ocr scrot python3-venv python3-tk python3-dev libwebkit2gtk-4.1-0
+          sudo apt-get install -y -q xvfb openbox dbus-x11 libfuse2t64 tesseract-ocr scrot python3-venv python3-tk python3-dev strace libwebkit2gtk-4.1-0
           python3 -m venv /tmp/venv
           /tmp/venv/bin/pip install pyautogui pillow pytesseract
       - name: Update through the app
+        env:
+          TRACE: ${{ inputs.trace }}
         run: |
           xvfb-run -a -s "-screen 0 1920x1080x24" dbus-run-session -- bash -c 'openbox & sleep 2; /tmp/venv/bin/python scripts/update-drive.py'
       - uses: actions/upload-artifact@v4

@@ -182,7 +182,13 @@ if not button: fail("the old build never showed Install and restart")
 old_pids = set(procs())
 log("old copy running:", procs())
 if not old_pids: fail("old copy not running")
-pyautogui.moveTo(*button); time.sleep(0.5); shot("02-about-to-press"); pyautogui.click()
+pyautogui.moveTo(*button); time.sleep(0.5); shot("02-about-to-press")
+if not WIN and os.environ.get("TRACE") == "true":
+    # What the old copy starts when it hands over, and what the new one says before it ends.
+    subprocess.Popen(["sudo", "strace", "-f", "-tt", "-s", "300", "-e", "trace=execve,exit_group,write", "-o",
+                      os.path.join(OUT, "strace.txt")] + [a for p in old_pids for a in ("-p", str(p))])
+    time.sleep(3)
+pyautogui.click()
 log("pressed Install and restart at", button)
 
 new = {}
@@ -194,6 +200,9 @@ for n in range(150):
         new = now; break
     if n % 10 == 9:
         shot("03-progress-late"); log("waiting", now)
+if not new and not WIN:
+    log("after the press, the file on disk:", sha(exe), "beside it:", os.listdir(os.path.dirname(exe)))
+    subprocess.run(["sudo", "pkill", "strace"])
 if not new: fail("the old copy was not replaced by a new running one within 5 minutes")
 log("new copy running:", new)
 time.sleep(30)
