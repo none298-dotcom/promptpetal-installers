@@ -244,6 +244,32 @@ if not new and not WIN:
     for p in procs(): subprocess.run(["kill", "-9", str(p)], capture_output=True)
     time.sleep(8)
     starts({}, "08-opened-by-hand-again")
+    # The new build's own updater starts its successor with the environment of a child process.
+    # The app runs xprop every second or two, so read that child's environment, in memory only.
+    child_trace = "/tmp/child-trace.txt"
+    subprocess.run(["sudo", "timeout", "20", "strace", "-f", "-v", "-s", "4000", "-e", "trace=execve", "-o", child_trace]
+                   + [a for p_ in procs() for a in ("-p", str(p_))], capture_output=True)
+    subprocess.run(["sudo", "chmod", "644", child_trace])
+    passed = None
+    for line in open(child_trace, errors="replace"):
+        if 'execve("' in line and '["xprop"' in line and "_JPACKAGE" in line:
+            passed = dict(e.split("=", 1) for e in re.findall(r'"([A-Za-z_][A-Za-z0-9_]*=[^"]*)"', line)); break
+    subprocess.run(["sudo", "rm", "-f", child_trace])
+    if passed is None:
+        log("no child of the new build was seen with a launcher variable")
+    else:
+        log(NEW_V, "hands its children:", {k: v for k, v in passed.items() if k.startswith("_JPACKAGE") or k == "LD_LIBRARY_PATH"})
+        def launch(name, environment):
+            for p_ in procs(): subprocess.run(["kill", "-9", str(p_)], capture_output=True)
+            time.sleep(8)
+            out = os.path.join(OUT, name + ".txt")
+            child = subprocess.Popen([exe], env=environment, stdout=open(out, "w"), stderr=subprocess.STDOUT, start_new_session=True)
+            time.sleep(30)
+            shot(name)
+            log(name, "-> running" if child.poll() is None and procs() else f"-> exited {child.poll()}",
+                "| printed the java usage text" if "Usage: java" in open(out).read() else "")
+        launch("09-started-as-the-new-build-would", passed)
+        launch("10-same-without-the-launcher-variable", {k: v for k, v in passed.items() if not k.startswith("_JPACKAGE")})
 if not new: fail("the old copy was not replaced by a new running one within 5 minutes")
 log("new copy running:", new)
 time.sleep(30)
