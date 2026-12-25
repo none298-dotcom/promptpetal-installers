@@ -82,7 +82,27 @@ def words(img):
                 found.append((t.strip(), (d["left"][i] + d["width"][i] / 2) / 2, (d["top"][i] + d["height"][i] / 2) / 2))
     return found
 
+def filled_buttons(img):
+    """Boxes of the accent colour, found on a quarter size copy."""
+    small = img.resize((img.width // 4, img.height // 4), Image.NEAREST)
+    left = {(x, y) for y in range(small.height) for x in range(small.width)
+            if (lambda c: c[0] > 180 and 80 < c[1] < 150 and c[2] < 80)(small.getpixel((x, y)))}
+    while left:
+        stack = [left.pop()]; xs, ys = [], []
+        while stack:
+            x, y = stack.pop(); xs.append(x); ys.append(y)
+            for n in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+                if n in left: left.remove(n); stack.append(n)
+        yield (min(xs) * 4, min(ys) * 4, max(xs) * 4 + 4, max(ys) * 4 + 4)
+
 def find_button(img):
+    # First each filled button read on its own: the words on it are white on the accent colour.
+    for box in filled_buttons(img):
+        w_, h_ = box[2] - box[0], box[3] - box[1]
+        if not (90 < w_ < 320 and 24 < h_ < 70): continue
+        crop = ImageOps.invert(ImageOps.grayscale(img.crop(box))).resize((w_ * 3, h_ * 3), Image.LANCZOS)
+        text = pytesseract.image_to_string(crop, config="--psm 7").lower()
+        if "restart" in text: return (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
     w = words(img)
     for t, x, y in w:
         if t.lower() == "restart" and any(o.lower() == "install" and abs(oy - y) < 10 and 0 < x - ox < 140 for o, ox, oy in w):
