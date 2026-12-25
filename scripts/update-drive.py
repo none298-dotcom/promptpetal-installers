@@ -210,6 +210,9 @@ for n in range(150):
     now = procs()
     if now and not (set(now) & old_pids):
         new = now; break
+    if not WIN and n == 30:
+        listing = subprocess.run(["ps", "-eo", "pid,ppid,pgid,stat,args"], capture_output=True, text=True).stdout
+        log("handover processes:\n" + "\n".join(l[:200] for l in listing.splitlines() if any(k in l for k in ("Prompt", "update", "sleep", ".mount_"))))
     if n % 10 == 9:
         shot("03-progress-late"); log("waiting", now)
 carried = {}
