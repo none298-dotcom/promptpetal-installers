@@ -180,6 +180,17 @@ for n in range(30):
     log("no update banner yet", n)
 if not button: fail("the old build never showed Install and restart")
 old_pids = set(procs())
+def jpackage_env(pids):
+    """The jpackage launcher's own variables in each running copy's environment."""
+    if WIN: return {}
+    found = {}
+    for p in pids:
+        try: env_ = open(f"/proc/{p}/environ", "rb").read().split(b"\0")
+        except OSError: continue
+        found[p] = [e.decode(errors="replace") for e in env_ if b"JPACKAGE" in e]
+    return found
+old_env = jpackage_env(old_pids)
+log("jpackage variables in the old copy:", old_env)
 log("old copy running:", procs())
 if not old_pids: fail("old copy not running")
 pyautogui.moveTo(*button); time.sleep(0.5); shot("02-about-to-press")
@@ -192,7 +203,7 @@ pyautogui.click()
 log("pressed Install and restart at", button)
 
 new = {}
-for n in range(150):
+for n in range(150 if WIN else 45):
     time.sleep(2)
     if n < 15: shot(f"03-progress-{n:02d}")
     now = procs()
@@ -203,6 +214,25 @@ for n in range(150):
 if not new and not WIN:
     log("after the press, the file on disk:", sha(exe), "beside it:", os.listdir(os.path.dirname(exe)))
     subprocess.run(["sudo", "pkill", "strace"])
+def starts(extra, name):
+    """Opens the installed file and says whether it is still up after 30 seconds."""
+    for p in procs(): subprocess.run(["kill", str(p)], capture_output=True)
+    time.sleep(3)
+    out = open(os.path.join(OUT, name + ".txt"), "w")
+    child = subprocess.Popen([exe], env=dict(env, **extra), stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
+    time.sleep(30)
+    shot(name)
+    up = child.poll() is None and bool(procs())
+    said = open(os.path.join(OUT, name + ".txt")).read()
+    log(name, "extra env", extra, "-> running" if up else f"-> exited {child.poll()}",
+        "| printed the java usage text" if "Usage: java" in said else "", "| jpackage variables:", jpackage_env(procs()))
+    return up
+
+if not new and not WIN:
+    carried = dict(e.split("=", 1) for v in old_env.values() for e in v)
+    log("installed file now:", installed())
+    starts({}, "06-opened-by-hand")
+    starts(carried, "07-opened-with-the-old-copys-variable")
 if not new: fail("the old copy was not replaced by a new running one within 5 minutes")
 log("new copy running:", new)
 time.sleep(30)
