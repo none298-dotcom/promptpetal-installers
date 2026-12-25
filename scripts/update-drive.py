@@ -204,7 +204,7 @@ pyautogui.click()
 log("pressed Install and restart at", button)
 
 new = {}
-for n in range(150 if WIN else 45):
+for n in range(150):
     time.sleep(2)
     if n < 15: shot(f"03-progress-{n:02d}")
     now = procs()
@@ -286,9 +286,16 @@ if WIN:
 for pid in procs():
     subprocess.run(["taskkill", "/F", "/PID", str(pid)] if WIN else ["kill", str(pid)], capture_output=True)
 time.sleep(5)
-subprocess.Popen([exe], env=env, stdout=applog, stderr=subprocess.STDOUT, start_new_session=True)
+for _ in range(30):
+    if not procs(): break
+    time.sleep(1)
+log("still running after close:", procs())
+again = open(os.path.join(OUT, "05-reopened.txt"), "w")
+child = subprocess.Popen([exe], env=env, stdout=again, stderr=subprocess.STDOUT, start_new_session=True)
 time.sleep(30)
 img = shot("05-reopened")
+said = open(os.path.join(OUT, "05-reopened.txt")).read()
+log("reopened: exit", child.poll(), "processes", procs(), "| output:", [l for l in said.splitlines() if l.strip() and not any(x in l for x in ("SKIKO", "skiko", "dbind", "	at "))][:8])
 if not procs(): fail("installed copy did not reopen")
 if find_button(img): fail("the new build still offers an update")
 log("PASS")
