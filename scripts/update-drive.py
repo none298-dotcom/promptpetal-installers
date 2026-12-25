@@ -13,6 +13,12 @@ pyautogui.FAILSAFE = False
 if WIN:
     pytesseract.pytesseract.tesseract_cmd = r"C:\Program Files\Tesseract-OCR\tesseract.exe"
 
+if WIN:
+    # A copy opened from Explorer gets the machine's own module path, not the one pwsh 7 hands to this job.
+    import winreg
+    with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment") as k:
+        os.environ["PSModulePath"] = os.path.expandvars(winreg.QueryValueEx(k, "PSModulePath")[0])
+
 def log(*a):
     line = time.strftime("%H:%M:%S ") + " ".join(str(x) for x in a)
     print(line, flush=True)
@@ -107,7 +113,12 @@ os.makedirs("dl", exist_ok=True)
 if WIN:
     old = os.path.abspath(f"dl/Prompt-Petal-{OLD_V}-{OLD_B}.exe")
     download(f"https://promptpetal.com/downloads/{os.path.basename(old)}", old)
-    log("old installer signature:", ps(f"$s=Get-AuthenticodeSignature '{old}'; \"$($s.Status) $($s.SignerCertificate.Subject)\""))
+    def signature(path):
+        return ps(f"$s=Get-AuthenticodeSignature '{path}'; \"$($s.Status) $($s.SignerCertificate.Subject)\"")
+    log("old installer signature:", signature(old))
+    published = os.path.abspath(f"dl/Prompt-Petal-{NEW_V}-{NEW_B}.exe")
+    download(f"https://promptpetal.com/downloads/{os.path.basename(published)}", published)
+    log("published new installer signature:", signature(published))
     code = subprocess.run([old, "/quiet"]).returncode
     log("old installer exit code", code)
     if code not in (0, 3010): fail("old version did not install")
