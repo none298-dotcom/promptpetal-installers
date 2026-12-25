@@ -1,0 +1,59 @@
+name: Verify the in-app updaters
+
+# Installs an already published website build, presses its own "Install and restart", and
+# checks the live feed brought it to the new build. Public downloads only: no source, no secrets.
+
+on:
+  workflow_dispatch:
+    inputs:
+      old_version: { default: "1.6.3" }
+      old_build: { default: "60" }
+      new_version: { default: "1.6.4" }
+      new_build: { default: "62" }
+
+permissions:
+  contents: read
+
+env:
+  OLD_VERSION: ${{ inputs.old_version }}
+  OLD_BUILD: ${{ inputs.old_build }}
+  NEW_VERSION: ${{ inputs.new_version }}
+  NEW_BUILD: ${{ inputs.new_build }}
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Tools
+        shell: pwsh
+        run: |
+          choco install tesseract -y --no-progress
+          pip install pyautogui pillow pytesseract
+          try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { Write-Host "::warning::$_" }
+      - name: Update through the app
+        run: python scripts/update-drive.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: update-windows, path: proof }
+
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q xvfb openbox dbus-x11 libfuse2t64 tesseract-ocr scrot python3-venv libwebkit2gtk-4.1-0
+          python3 -m venv /tmp/venv
+          /tmp/venv/bin/pip install pyautogui pillow pytesseract
+      - name: Update through the app
+        run: |
+          xvfb-run -a -s "-screen 0 1920x1080x24" dbus-run-session -- bash -c 'openbox & sleep 2; /tmp/venv/bin/python scripts/update-drive.py'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: update-linux, path: proof }
