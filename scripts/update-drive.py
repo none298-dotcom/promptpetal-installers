@@ -180,6 +180,7 @@ for n in range(30):
     log("no update banner yet", n)
 if not button: fail("the old build never showed Install and restart")
 old_pids = set(procs())
+TRACE_FILE = "/tmp/handover-trace.txt"
 def jpackage_env(pids):
     """The jpackage launcher's own variables in each running copy's environment."""
     if WIN: return {}
@@ -196,8 +197,8 @@ if not old_pids: fail("old copy not running")
 pyautogui.moveTo(*button); time.sleep(0.5); shot("02-about-to-press")
 if not WIN and os.environ.get("TRACE") == "true":
     # What the old copy starts when it hands over, and what the new one says before it ends.
-    subprocess.Popen(["sudo", "strace", "-f", "-tt", "-s", "300", "-e", "trace=execve,exit_group,write", "-o",
-                      os.path.join(OUT, "strace.txt")] + [a for p in old_pids for a in ("-p", str(p))])
+    subprocess.Popen(["sudo", "strace", "-f", "-v", "-tt", "-s", "300", "-e", "trace=execve,exit_group,write", "-o",
+                      TRACE_FILE] + [a for p in old_pids for a in ("-p", str(p))])
     time.sleep(3)
 pyautogui.click()
 log("pressed Install and restart at", button)
@@ -211,9 +212,17 @@ for n in range(150 if WIN else 45):
         new = now; break
     if n % 10 == 9:
         shot("03-progress-late"); log("waiting", now)
+carried = {}
+if not WIN and os.path.exists(TRACE_FILE):
+    subprocess.run(["sudo", "pkill", "strace"]); time.sleep(2)
+    # Only the launcher's own variables are read out of it.
+    for line in open(TRACE_FILE, errors="replace"):
+        if "execve(" in line and exe in line and "_JPACKAGE" in line:
+            carried = dict(re.findall(r'"(_JPACKAGE[A-Z_]*)=([^"]*)"', line)); break
+    log("jpackage variables handed to the new copy:", carried)
+    log("new copy printed the java usage text:", any("Usage: java" in l for l in open(TRACE_FILE, errors="replace")))
 if not new and not WIN:
     log("after the press, the file on disk:", sha(exe), "beside it:", os.listdir(os.path.dirname(exe)))
-    subprocess.run(["sudo", "pkill", "strace"])
 def starts(extra, name):
     """Opens the installed file and says whether it is still up after 30 seconds."""
     for p in procs(): subprocess.run(["kill", str(p)], capture_output=True)
@@ -229,10 +238,12 @@ def starts(extra, name):
     return up
 
 if not new and not WIN:
-    carried = dict(e.split("=", 1) for v in old_env.values() for e in v)
     log("installed file now:", installed())
     starts({}, "06-opened-by-hand")
     starts(carried, "07-opened-with-the-old-copys-variable")
+    for p in procs(): subprocess.run(["kill", "-9", str(p)], capture_output=True)
+    time.sleep(8)
+    starts({}, "08-opened-by-hand-again")
 if not new: fail("the old copy was not replaced by a new running one within 5 minutes")
 log("new copy running:", new)
 time.sleep(30)
