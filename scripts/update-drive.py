@@ -3,7 +3,7 @@ and proves what is installed and running afterwards. Public downloads only."""
 import glob, hashlib, io, os, subprocess, sys, time, urllib.request, zipfile, re
 import xml.etree.ElementTree as ET
 import pyautogui, pytesseract
-from PIL import Image, ImageOps
+from PIL import Image, ImageGrab, ImageOps
 
 WIN = sys.platform == "win32"
 OLD_V, OLD_B = os.environ.get("OLD_VERSION", "1.6.3"), os.environ.get("OLD_BUILD", "60")
@@ -28,7 +28,7 @@ def fail(msg):
     shot("99-failure"); log("FAILED:", msg); log(procs_text()); sys.exit(1)
 
 def shot(name):
-    img = pyautogui.screenshot().convert("RGB")
+    img = (pyautogui.screenshot() if WIN else ImageGrab.grab()).convert("RGB")
     img.save(os.path.join(OUT, name + ".png"))
     return img
 

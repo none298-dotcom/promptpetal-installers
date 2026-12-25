@@ -10,6 +10,7 @@ on:
       old_build: { default: "60" }
       new_version: { default: "1.6.4" }
       new_build: { default: "62" }
+      only: { description: "windows, linux, or empty for both", default: "" }
 
 permissions:
   contents: read
@@ -22,6 +23,7 @@ env:
 
 jobs:
   windows:
+    if: inputs.only != 'linux'
     runs-on: windows-2022
     timeout-minutes: 25
     steps:
@@ -41,6 +43,7 @@ jobs:
         with: { name: update-windows, path: proof }
 
   linux:
+    if: inputs.only != 'windows'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
