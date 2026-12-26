@@ -1,0 +1,48 @@
+name: Android checks
+
+# This repo is public: the full output can quote source, so it goes only into an encrypted file.
+on:
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: "Full commit sha or branch of the private source"
+        default: main
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: none298-dotcom/promptpetal
+          ref: ${{ inputs.source_ref }}
+          ssh-key: ${{ secrets.SOURCE_DEPLOY_KEY }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Build, test and audit
+        working-directory: android
+        run: |
+          run() { name=$1; shift; if "$@" >>../android.log 2>&1; then echo "$name PASS"; else echo "$name FAIL"; touch ../failed; fi; }
+          run build ./gradlew :app:assembleDebug :wear:assembleDebug --no-daemon
+          run tests ./gradlew testDebugUnitTest --no-daemon
+          run audit python3 ../tools/audit-gradle.py
+      - name: Encrypt the output
+        if: always()
+        env:
+          KEY: ${{ secrets.SHOTS_KEY }}
+        run: |
+          test -n "$KEY"
+          printf '%s' "$KEY" | gpg --batch --pinentry-mode loopback --passphrase-fd 0 -c -o android.log.gpg android.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android
+          path: android.log.gpg
+          retention-days: 5
+      - run: test ! -f failed
